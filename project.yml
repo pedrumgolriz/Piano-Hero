@@ -1,0 +1,75 @@
+name: PianoHero
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    macOS: "15.0"
+    iOS: "18.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+
+targets:
+  PianoHero:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: PianoHero
+        excludes:
+          - Resources/Songs
+          - Resources/Songs/**
+      - path: PianoHero/Resources/Songs
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: PianoHero
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.pianohero
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        INFOPLIST_FILE: PianoHero/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+          - "@executable_path/../Frameworks"
+      configs:
+        Debug:
+          ENABLE_APP_SANDBOX: NO
+        Release:
+          ENABLE_APP_SANDBOX: NO
+    info:
+      path: PianoHero/Info.plist
+      properties:
+        CFBundleDisplayName: PianoHero
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        NSBluetoothAlwaysUsageDescription: "PianoHero connects via Bluetooth MIDI to your smart light-up piano (such as The ONE Piano COLOR) to receive notes and light up keys."
+        NSBluetoothPeripheralUsageDescription: "PianoHero uses Bluetooth to communicate with your MIDI smart piano."
+        LSMinimumSystemVersion: "15.0"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+        UIApplicationSupportsIndirectInputEvents: true
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.recordare.musicxml
+            UTTypeDescription: MusicXML Sheet Music
+            UTTypeConformsTo: [public.xml, public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [musicxml, xml]
+          - UTTypeIdentifier: com.recordare.musicxml.zip
+            UTTypeDescription: Compressed MusicXML
+            UTTypeConformsTo: [public.zip-archive, public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [mxl]
