@@ -27,6 +27,8 @@ struct HUDView: View {
                 topBar
                 if engine.mode == .practice {
                     practiceTierPill
+                } else if engine.mode == .play {
+                    playTierPill
                 }
             }
             .padding(.horizontal, 14)
@@ -995,6 +997,64 @@ struct HUDView: View {
                 .padding(.vertical, 5)
                 .background(Color.black.opacity(0.45), in: Capsule())
                 .overlay(Capsule().strokeBorder(engine.practiceDifficulty.color.opacity(0.45), lineWidth: 1))
+        }
+    }
+
+    // MARK: - Play Mode Difficulty Pill (EASY | MEDIUM | HARD) on its own secondary strip
+
+    private var playTierPill: some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 2) {
+                ForEach(PracticeDifficulty.allCases) { tier in
+                    let active = engine.playDifficulty == tier
+                    Button {
+                        engine.selectPlayDifficulty(tier)
+                    } label: {
+                        Text(tier.shortLabel)
+                            .font(.system(size: 11, weight: .black, design: .rounded))
+                            .tracking(0.6)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(active ? .black : tier.color.opacity(0.95))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(active ? tier.color : Color.clear, in: Capsule())
+                            .shadow(color: active ? tier.color.opacity(0.75) : .clear, radius: 6)
+                    }
+                    .buttonStyle(.plain)
+                    .help(Self.playTierHelp(tier))
+                }
+            }
+            .padding(3)
+            .background(Color.black.opacity(0.55), in: Capsule())
+            .overlay(Capsule().strokeBorder(engine.playDifficulty.color.opacity(0.55), lineWidth: 1))
+
+            Text(Self.playTierHands(engine.playDifficulty, handFilter: engine.handFilter))
+                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                .foregroundStyle(engine.playDifficulty.color)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.45), in: Capsule())
+                .overlay(Capsule().strokeBorder(engine.playDifficulty.color.opacity(0.45), lineWidth: 1))
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    static func playTierHands(_ tier: PracticeDifficulty, handFilter: HandFilter) -> String {
+        switch tier {
+        case .easy: return handFilter == .left ? "LEFT HAND" : "RIGHT HAND"
+        case .medium: return "2 HANDS • SIMPLIFIED"
+        case .hard: return "FULL ARRANGEMENT"
+        }
+    }
+
+    static func playTierHelp(_ tier: PracticeDifficulty) -> String {
+        switch tier {
+        case .easy: return "Easy: the full song with the right-hand melody only"
+        case .medium: return "Medium: the full song with simplified two-hand parts"
+        case .hard: return "Hard: the full song with the complete arrangement"
         }
     }
 

@@ -25,6 +25,22 @@ final class GameEngine: ObservableObject {
     /// When true, Practice plays the whole song, still simplified per the selected tier.
     @Published var practiceFullSong: Bool = false
     @Published var loopPracticeSection: Bool = false
+
+    // Play Mode difficulty (Easy / Medium / Hard). Applies to regular Play, Career gigs and Versus turns.
+    // Easy = full song, right-hand melody only. Medium = full song, simplified two hands. Hard = full arrangement.
+    static let playDifficultyKey = "PianoHero.PlayDifficulty"
+    @Published var playDifficulty: PracticeDifficulty = PracticeDifficulty(rawValue: UserDefaults.standard.string(forKey: GameEngine.playDifficultyKey) ?? "") ?? .hard {
+        didSet { UserDefaults.standard.set(playDifficulty.rawValue, forKey: GameEngine.playDifficultyKey) }
+    }
+    /// Cached Play Mode tier arrangement (Easy / Medium simplification of the full song or 60s excerpt).
+    private var cachedPlayTierNotes: [PianoNote]? = nil
+    private var cachedPlayTierKey: String = ""
+
+    /// True when Play Mode is using a simplified Easy / Medium arrangement.
+    var isPlayTierSimplified: Bool { mode == .play && playDifficulty != .hard }
+
+    /// The tier shown for the current session (Practice tier in Practice, Play tier otherwise).
+    var sessionDifficulty: PracticeDifficulty { mode == .practice ? practiceDifficulty : playDifficulty }
     /// Cached passage for the current song / tier / full-song / hand-filter combination.
     private var cachedPassage: PracticePassage? = nil
     private var cachedPassageKey: String = ""
@@ -318,7 +334,7 @@ final class GameEngine: ObservableObject {
 
     private func activeNotesKey() -> String {
         guard let song else { return "nil" }
-        return "\(song.id)|\(song.notes.count)|\(mode)|\(handFilter.rawValue)|\(practiceDifficulty.rawValue)|\(practiceFullSong)|\(furEliseInAMajor)|\(transposeSemitones)|career:\(isCareerGigExcerpt)"
+        return "\(song.id)|\(song.notes.count)|\(mode)|\(handFilter.rawValue)|\(practiceDifficulty.rawValue)|\(practiceFullSong)|\(furEliseInAMajor)|\(transposeSemitones)|career:\(isCareerGigExcerpt)|play:\(playDifficulty.rawValue)"
     }
 
     private func applyTranspose(to notes: [PianoNote]) -> [PianoNote] {
@@ -366,11 +382,16 @@ final class GameEngine: ObservableObject {
         } else {
             // Play / Listen Mode: full song (hand filter still available).
             // Career Mode gigs: ~60s excerpt of the most recognizable part (all notes inside it).
-            let source: [PianoNote]
+            var source: [PianoNote]
             if isCareerGigExcerpt, let g = careerGigExcerpt {
                 source = g.notes
             } else {
                 source = song.notes
+            }
+            // Play Mode Easy / Medium: simplify the full song (or the 60s Career / Versus excerpt).
+            // Hard keeps the original arrangement untouched.
+            if isPlayTierSimplified {
+                source = playTierNotes(from: source, song: song)
             }
             switch handFilter {
             case .both: notes = source
@@ -389,6 +410,36 @@ final class GameEngine: ObservableObject {
         cachedSongMaxDuration = cachedSongNotesSorted.reduce(0) { max($0, $1.duration) }
         cachedSongDuration = song.duration
         resetCursors()
+    }
+
+    /// Simplifies Play Mode notes for the selected Easy / Medium tier (timing is never shifted).
+    private func playTierNotes(from source: [PianoNote], song: Song) -> [PianoNote] {
+        let key = "\(song.id)|\(source.count)|\(source.first?.startTime ?? 0)|\(playDifficulty.rawValue)|\(handFilter.rawValue)|career:\(isCareerGigExcerpt)"
+        if let cached = cachedPlayTierNotes, key == cachedPlayTierKey { return cached }
+        // Easy is one hand: the right-hand melody unless the player explicitly picked Left Hand.
+        let filter: HandFilter = (playDifficulty == .easy) ? (handFilter == .left ? .left : .right) : handFilter
+        var simplified = PracticeTierBuilder.simplify(source, tier: playDifficulty, handFilter: filter)
+        if simplified.isEmpty { simplified = source }
+        let out = FingeringAssigner.assign(to: simplified.sorted { $0.startTime == $1.startTime ? $0.midiNote < $1.midiNote : $0.startTime < $1.startTime })
+        cachedPlayTierNotes = out
+        cachedPlayTierKey = key
+        return out
+    }
+
+    /// Switches the Play Mode difficulty (Easy / Medium / Hard). Mid-session it restarts the run
+    /// from the count-in / beginning with the new arrangement and clears the piano LEDs.
+    func selectPlayDifficulty(_ tier: PracticeDifficulty) {
+        guard playDifficulty != tier else { return }
+        playDifficulty = tier
+        cachedPlayTierNotes = nil
+        cachedPlayTierKey = ""
+        cachedActiveNotesValid = false
+        guard mode == .play, song != nil, isPlaying || isFinished else { return }
+        handFilter = (tier == .easy) ? .right : .both
+        loopPointA = nil
+        loopPointB = nil
+        bleManager?.resetAllKeyLights()
+        restart()
     }
 
     private func resetCursors() {

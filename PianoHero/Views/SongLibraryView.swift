@@ -986,6 +986,7 @@ struct SongLibraryView: View {
                             furEliseKeyToggle(compact: compact)
                         }
                         statsPanel(song, compact: compact)
+                        playDifficultyPicker(compact: compact)
                     }
                     .frame(minHeight: lg.size.height, alignment: .top)
                   }
@@ -1518,6 +1519,60 @@ struct SongLibraryView: View {
                 Rectangle().fill(Color.black.opacity(0.45)).frame(height: 1.2)
             }
         }
+    }
+
+    // MARK: Play Mode difficulty (EASY | MED | HARD)
+
+    private func playDifficultyPicker(compact: Bool) -> some View {
+        VStack(spacing: compact ? 4 : 6) {
+            Text("PLAY DIFFICULTY")
+                .font(.system(size: compact ? 8 : 9, weight: .black, design: .rounded))
+                .tracking(1.2)
+                .foregroundStyle(.white.opacity(0.55))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            HStack(spacing: 2) {
+                ForEach(PracticeDifficulty.allCases) { tier in
+                    let active = engine.playDifficulty == tier
+                    Button {
+                        engine.selectPlayDifficulty(tier)
+                    } label: {
+                        Text(tier == .medium ? "MED" : tier.shortLabel)
+                            .font(.system(size: compact ? 9 : 11, weight: .black, design: .rounded))
+                            .tracking(0.5)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(active ? .black : tier.color.opacity(0.95))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, compact ? 4 : 6)
+                            .background(active ? tier.color : Color.clear, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help(HUDView.playTierHelp(tier))
+                }
+            }
+            .padding(3)
+            .background(Color.black.opacity(0.55), in: Capsule())
+            .overlay(Capsule().strokeBorder(engine.playDifficulty.color.opacity(0.55), lineWidth: 1))
+
+            Text(HUDView.playTierHands(engine.playDifficulty, handFilter: .both))
+                .font(.system(size: compact ? 8 : 9, weight: .heavy, design: .rounded))
+                .foregroundStyle(engine.playDifficulty.color.opacity(0.9))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(compact ? 8 : 10)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(LinearGradient(colors: [Color(white: 0.16).opacity(0.92), Color(white: 0.05).opacity(0.95)],
+                                     startPoint: .top, endPoint: .bottom))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.45), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
+        )
     }
 
     // MARK: Bottom fret-button action bar

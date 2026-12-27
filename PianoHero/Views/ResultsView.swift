@@ -342,6 +342,19 @@ struct ResultsView: View {
                     Text(engine.song?.artist ?? "")
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.65))
+
+                    if engine.mode == .play {
+                        Text(engine.playDifficulty.shortLabel)
+                            .font(.system(size: 11, weight: .black, design: .rounded))
+                            .tracking(1.4)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
+                            .background(engine.playDifficulty.color, in: Capsule())
+                            .padding(.top, 4)
+                    }
                 }
 
                 // 5 Animated Gold Stars + Rank Badge
