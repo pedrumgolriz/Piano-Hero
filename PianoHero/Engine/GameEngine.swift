@@ -69,7 +69,26 @@ final class GameEngine: ObservableObject {
     @Published var greatCount: Int = 0
     @Published var goodCount: Int = 0
     @Published var missCount: Int = 0
+    /// Play Mode: extra keys pressed that matched no note inside the hit window (accuracy penalty).
+    @Published var wrongNotes: Int = 0
     @Published var timingOffsetsMs: [Double] = []
+
+    // Wrong-note feedback (red flash on the strike line) — per-frame state, not @Published.
+    var wrongNoteFlashAt: Double = -100
+    private var lastHitWallTimeByMidi: [Int: Double] = [:]
+    private var transientBannerClearAt: Double? = nil
+    private var transientBannerText: String? = nil
+
+    // Sustain holds ("wiggles"): hit notes with a meaningful duration, tracked until their endTime.
+    private struct SustainHold {
+        let midi: Int
+        let endTime: Double
+    }
+    private var sustainHolds: [UUID: SustainHold] = [:]
+    private var sustainBonusCarry: Double = 0
+    /// Whole sustain bonus points awarded this run (Play Mode).
+    private(set) var sustainBonusPoints: Int = 0
+    static let sustainMinDuration = 0.35
 
     // Visual effects (per-frame state read directly by the highway Canvas — not @Published)
     var noteStates: [UUID: NotePlayState] = [:]
@@ -552,9 +571,25 @@ final class GameEngine: ObservableObject {
     }
 
     var accuracy: Double {
-        guard totalJudgedNotes > 0 else { return 100.0 }
+        // Wrong (extra) keys count against accuracy, so mashing lowers the score quality.
+        let denominator = totalJudgedNotes + wrongNotes
+        guard denominator > 0 else { return 100.0 }
         let weighted = Double(perfectCount) + Double(greatCount) * 0.8 + Double(goodCount) * 0.5
-        return (weighted / Double(totalJudgedNotes)) * 100.0
+        return (weighted / Double(denominator)) * 100.0
+    }
+
+    /// True while a hit long note is still being held down and its written duration hasn't ended.
+    func isSustainHeld(_ note: PianoNote) -> Bool {
+        guard mode != .listen, let hold = sustainHolds[note.id] else { return false }
+        guard currentTime < hold.endTime - 0.01 else { return false }
+        return activePressedKeys.contains(hold.midi)
+    }
+
+    /// True when a hit long note was released before its written duration ended.
+    func isSustainDropped(_ note: PianoNote) -> Bool {
+        guard mode != .listen, let hold = sustainHolds[note.id] else { return false }
+        guard currentTime < hold.endTime - 0.01 else { return false }
+        return !activePressedKeys.contains(hold.midi)
     }
 
     var averageTimingOffsetMs: Double {
@@ -704,6 +739,7 @@ final class GameEngine: ObservableObject {
         waitingGroupNotes.removeAll()
         playedGuideNoteIds.removeAll()
         noteStates.removeAll()
+        sustainHolds.removeAll()
         practiceAnyHit = false
         currentTime = targetTime
         refreshActiveNotesCacheIfNeeded()
@@ -900,6 +936,14 @@ final class GameEngine: ObservableObject {
         greatCount = 0
         goodCount = 0
         missCount = 0
+        wrongNotes = 0
+        lastHitWallTimeByMidi.removeAll()
+        wrongNoteFlashAt = -100
+        transientBannerClearAt = nil
+        transientBannerText = nil
+        sustainHolds.removeAll()
+        sustainBonusCarry = 0
+        sustainBonusPoints = 0
         timingOffsetsMs.removeAll()
         floatingJudgement = nil
         streakBannerText = nil
@@ -920,6 +964,7 @@ final class GameEngine: ObservableObject {
 
     func restart() {
         guard let song else { return }
+        CrowdAudioEngine.shared.stop()
         // Keep the Career or Versus context so replaying stays in the same mode & length.
         startSong(song, mode: mode, careerVenue: activeCareerVenue, versusPlayer: activeVersusPlayer, useShortExcerpt: isVersusShortExcerpt)
         if mode == .practice { lightFirstPracticeTargets() }
@@ -940,6 +985,7 @@ final class GameEngine: ObservableObject {
     }
 
     func stopToLibrary() {
+        CrowdAudioEngine.shared.stop()
         PianoToneManager.shared.songDidEnd()
         flushActivePlayTime()
         cancelCountIn()
@@ -958,14 +1004,33 @@ final class GameEngine: ObservableObject {
     /// Switches the current song into another mode (used by the Listen HUD's "Practice This" / "Play This").
     func switchMode(_ newMode: GameMode) {
         guard let song else { return }
+        CrowdAudioEngine.shared.stop()
         silenceListenPlayback()
         startSong(song, mode: newMode, careerVenue: activeCareerVenue)
     }
 
+    /// Boost now fires automatically the moment the meter reaches full charge (see chargeBoost).
+    /// Kept for the Spacebar shortcut: harmless no-op unless the meter is already full.
     func activateStageBoost() {
-        guard !isStageBoostActive && stageBoost >= 0.50 else { return }
+        guard !isStageBoostActive && stageBoost >= 0.999 else { return }
         isStageBoostActive = true
-        streakBannerText = "STAGE BOOST! 8X BOOSTED"
+        showTransientBanner("STAGE BOOST ACTIVE! 2X MULTIPLIER!", duration: 2.0)
+    }
+
+    private func chargeBoost(_ amount: Double) {
+        guard !isStageBoostActive else { return }
+        stageBoost = min(1.0, stageBoost + amount)
+        if stageBoost >= 0.999 {
+            stageBoost = 1.0
+            isStageBoostActive = true
+            showTransientBanner("STAGE BOOST ACTIVE! 2X MULTIPLIER!", duration: 2.0)
+        }
+    }
+
+    private func showTransientBanner(_ text: String, duration: Double) {
+        streakBannerText = text
+        transientBannerText = text
+        transientBannerClearAt = Date().timeIntervalSinceReferenceDate + duration
     }
 
     // MARK: - Frame Update (driven by TimelineView(.animation))
@@ -1038,6 +1103,15 @@ final class GameEngine: ObservableObject {
                 }
             }
         }
+
+        if let clearAt = transientBannerClearAt, now >= clearAt {
+            transientBannerClearAt = nil
+            if streakBannerText == transientBannerText { streakBannerText = nil }
+            transientBannerText = nil
+        }
+
+        // Sustain holds: award bonus while held, drop finished holds.
+        updateSustainHolds(dt: dt)
 
         // Update Stage Boost drain
         if isStageBoostActive {
@@ -1409,6 +1483,7 @@ final class GameEngine: ObservableObject {
                 waitingGroupNotes.removeAll { $0.id == match.id }
                 waitingNotes.remove(playableMidi)
                 registerHit(judgement: .perfect, offsetMs: 0, midi: playableMidi, hand: match.hand, now: now)
+                beginSustainIfNeeded(match)
 
                 if waitingGroupIds.isEmpty {
                     isWaitingForInput = false
@@ -1429,6 +1504,7 @@ final class GameEngine: ObservableObject {
             let j = judgementFor(absDiff: abs(diff))
             noteStates[best.id] = .hit(j)
             registerHit(judgement: j, offsetMs: diff * 1000.0, midi: playableMidi, hand: best.hand, now: now)
+            beginSustainIfNeeded(best)
         }
     }
 
@@ -1438,6 +1514,7 @@ final class GameEngine: ObservableObject {
         for n in group {
             noteStates[n.id] = .hit(.perfect)
             registerHit(judgement: .perfect, offsetMs: 0, midi: n.playableMidiNote, hand: n.hand, now: now)
+            beginSustainIfNeeded(n)
         }
         waitingGroupIds.removeAll()
         waitingGroupNotes.removeAll()
@@ -1472,6 +1549,7 @@ final class GameEngine: ObservableObject {
             let jd = judgementFor(absDiff: abs(diff))
             noteStates[n.id] = .hit(jd)
             registerHit(judgement: jd, offsetMs: diff * 1000.0, midi: n.playableMidiNote, hand: n.hand, now: now)
+            beginSustainIfNeeded(n)
         }
     }
 
@@ -1484,10 +1562,52 @@ final class GameEngine: ObservableObject {
             let j = judgementFor(absDiff: abs(diff))
             noteStates[best.id] = .hit(j)
             registerHit(judgement: j, offsetMs: diff * 1000.0, midi: playableMidi, hand: best.hand, now: now)
+            beginSustainIfNeeded(best)
         } else {
-            // Wrong key pressed in Play Mode
-            streak = 0
-            stageMeter = max(0.05, stageMeter - 0.03)
+            // Wrong key pressed in Play Mode.
+            // Ignore presses during the count-in, and harmless bounces / retriggers of a key
+            // that was just scored correctly (within ~60 ms).
+            if isCountingIn { return }
+            if let last = lastHitWallTimeByMidi[playableMidi], now - last < 0.060 { return }
+            registerWrongNote(now: now)
+        }
+    }
+
+    private func registerWrongNote(now: Double) {
+        wrongNotes += 1
+        streak = 0
+        stageMeter = max(0.05, stageMeter - 0.035)
+        wrongNoteFlashAt = now
+        floatingJudgement = FloatingJudgement(judgement: .miss, timingHint: "WRONG NOTE", createdAt: now, points: 0)
+    }
+
+    // MARK: - Sustain Holds
+
+    private func beginSustainIfNeeded(_ note: PianoNote) {
+        guard note.duration >= Self.sustainMinDuration else { return }
+        sustainHolds[note.id] = SustainHold(midi: note.playableMidiNote, endTime: note.endTime)
+    }
+
+    private func updateSustainHolds(dt: Double) {
+        guard !sustainHolds.isEmpty else { return }
+        var heldCount = 0
+        var finished: [UUID] = []
+        for (id, hold) in sustainHolds {
+            if currentTime >= hold.endTime {
+                finished.append(id)
+            } else if activePressedKeys.contains(hold.midi) {
+                heldCount += 1
+            }
+        }
+        for id in finished { sustainHolds.removeValue(forKey: id) }
+        // Play Mode: +25 pts/sec per actively held sustain, scaled by the current multiplier.
+        guard mode == .play, heldCount > 0, dt > 0 else { return }
+        sustainBonusCarry += 25.0 * Double(heldCount) * Double(effectiveMultiplier) * dt * speedMultiplier
+        if sustainBonusCarry >= 1 {
+            let whole = Int(sustainBonusCarry)
+            sustainBonusCarry -= Double(whole)
+            sustainBonusPoints += whole
+            score += whole
         }
     }
 
@@ -1515,6 +1635,7 @@ final class GameEngine: ObservableObject {
 
     private func registerHit(judgement: HitJudgement, offsetMs: Double, midi: Int, hand: PianoHand, now: Double) {
         practiceAnyHit = true
+        lastHitWallTimeByMidi[midi] = now
         streak += 1
         maxStreak = max(maxStreak, streak)
         let pts = judgement.basePoints * effectiveMultiplier
@@ -1525,11 +1646,11 @@ final class GameEngine: ObservableObject {
         case .perfect:
             perfectCount += 1
             stageMeter = min(1.0, stageMeter + 0.035)
-            if !isStageBoostActive { stageBoost = min(1.0, stageBoost + 0.045) }
+            chargeBoost(0.045)
         case .great:
             greatCount += 1
             stageMeter = min(1.0, stageMeter + 0.022)
-            if !isStageBoostActive { stageBoost = min(1.0, stageBoost + 0.028) }
+            chargeBoost(0.028)
         case .good:
             goodCount += 1
             stageMeter = min(1.0, stageMeter + 0.010)
@@ -1620,6 +1741,11 @@ final class GameEngine: ObservableObject {
         PianoAudioEngine.shared.stopAll()
         // Listen mode is a demo — never record a score for it.
         if mode == .listen { return }
+        if mode == .play {
+            CrowdAudioEngine.shared.playReaction(stars: starRating)
+        } else if mode == .practice {
+            CrowdAudioEngine.shared.playPracticeChime()
+        }
         if let song {
             bandProfile?.recordCompletedSession(
                 songId: song.id,

@@ -580,21 +580,25 @@ struct HUDView: View {
                 }
                 .frame(width: 112, height: 10)
 
-                if engine.stageBoost >= 0.50 && !engine.isStageBoostActive {
-                    Button(action: { engine.activateStageBoost() }) {
-                        Text("SPACE ⚡")
-                            .font(.system(size: 9, weight: .black, design: .rounded))
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 3)
-                            .background(Color.cyan, in: Capsule())
-                            .shadow(color: .cyan.opacity(0.7), radius: 6)
-                    }
-                    .buttonStyle(.plain)
+                // Boost activates automatically at full charge — no tap needed.
+                if engine.isStageBoostActive {
+                    Text("ACTIVE! 2X")
+                        .font(.system(size: 9, weight: .black, design: .rounded))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .background(Color.cyan, in: Capsule())
+                        .shadow(color: .cyan.opacity(0.8), radius: 6)
                 } else {
-                    Text(String(format: "%.0f%% ACC", engine.accuracy))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.75))
+                    HStack(spacing: 6) {
+                        Text("AUTO")
+                            .font(.system(size: 8, weight: .black, design: .rounded))
+                            .tracking(0.8)
+                            .foregroundStyle(Color.cyan.opacity(0.85))
+                        Text(String(format: "%.0f%% ACC", engine.accuracy))
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
                 }
             }
             .padding(.horizontal, 10)

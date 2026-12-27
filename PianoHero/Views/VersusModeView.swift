@@ -741,6 +741,10 @@ struct VersusResultsView: View {
                 endRadius: 520
             )
             .ignoresSafeArea()
+            Color.clear
+                .frame(width: 0, height: 0)
+                .onAppear { CrowdAudioEngine.shared.playReaction(stars: 5) }
+                .onDisappear { CrowdAudioEngine.shared.stop() }
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 22) {

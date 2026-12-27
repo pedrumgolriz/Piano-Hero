@@ -322,6 +322,21 @@ struct HighwayView: View {
             )
         )
 
+        // Wrong-note red flash across the strike line (Play Mode extra-key penalty)
+        let wrongAge = now - engine.wrongNoteFlashAt
+        if wrongAge >= 0 && wrongAge < 0.45 {
+            let a = 1.0 - wrongAge / 0.45
+            let flashRect = CGRect(x: b.bottomLeft, y: y - 16, width: b.bottomWidth, height: 32)
+            ctx.fill(
+                Path(flashRect),
+                with: .linearGradient(
+                    Gradient(colors: [.clear, Color(red: 1.0, green: 0.12, blue: 0.18).opacity(0.75 * a), .clear]),
+                    startPoint: CGPoint(x: 0, y: y - 16),
+                    endPoint: CGPoint(x: 0, y: y + 16)
+                )
+            )
+        }
+
         // Bright key hit flares on strike line
         for (midi, intensity) in engine.keyFlareIntensity {
             let k = PianoGeometry.layout(for: midi)
@@ -383,9 +398,13 @@ struct HighwayView: View {
                     tailPath.addLine(to: CGPoint(x: headP.x - headHalfW, y: headP.y))
                     tailPath.closeSubpath()
 
-                    let tailOpacity = (state == .missed) ? 0.22 : 0.78
+                    let held = engine.isSustainHeld(note)
+                    let dropped = engine.isSustainDropped(note)
+                    let tailOpacity = (state == .missed) ? 0.22 : (dropped ? 0.26 : 0.78)
                     // Outer tail glow
-                    ctx.stroke(tailPath, with: .color(baseColor.opacity(tailOpacity * 0.55)), lineWidth: 5 * headP.scale)
+                    if !held {
+                        ctx.stroke(tailPath, with: .color(baseColor.opacity(tailOpacity * 0.55)), lineWidth: 5 * headP.scale)
+                    }
                     // Inner bright tail core
                     ctx.fill(
                         tailPath,
@@ -395,6 +414,15 @@ struct HighwayView: View {
                             endPoint: CGPoint(x: headP.x, y: headP.y)
                         )
                     )
+                    if held {
+                        drawSustainWiggle(
+                            ctx: &ctx, size: size, now: now,
+                            normX: layout.centerX,
+                            fromProg: clampedTailProg, toProg: clampedHeadProg,
+                            tailHalfW: tailHalfW, headHalfW: headHalfW,
+                            color: baseColor, boost: sp
+                        )
+                    }
                 }
             }
 
@@ -479,6 +507,69 @@ struct HighwayView: View {
                 ctx.draw(badgeText, at: badgeCenter)
             }
         }
+    }
+
+    // MARK: - 5b. Animated Sustain "Wiggle" Ribbon (while a long note is actively held)
+
+    /// Draws a glowing, undulating sine-wave ribbon along the remaining sustain tail, plus a
+    /// crackling flare where the held note meets the strike line. ~18 segments, stack-only math.
+    private func drawSustainWiggle(
+        ctx: inout GraphicsContext, size: CGSize, now: Double,
+        normX: Double, fromProg: Double, toProg: Double,
+        tailHalfW: CGFloat, headHalfW: CGFloat,
+        color: Color, boost: Bool
+    ) {
+        let segments = 18
+        let span = toProg - fromProg
+        guard span > 0.004 else { return }
+        let b = highwayBounds(size: size)
+        let ribbonColor: Color = boost ? Color(red: 0.25, green: 0.95, blue: 1.0) : color
+
+        var wave = Path()
+        var headPoint = CGPoint.zero
+        for i in 0...segments {
+            let f = Double(i) / Double(segments)          // 0 = far tail end, 1 = strike line
+            let prog = fromProg + span * f
+            let p = project(normX: normX, progress: prog, size: size)
+            // Amplitude grows toward the strike line; phase scrolls upward with time.
+            let amp = (2.0 + 7.0 * f) * Double(max(0.35, p.scale)) * Double(b.bottomWidth) / 900.0 * 1.6
+            let phase = prog * 34.0 - now * 11.0
+            let wobble = sin(phase) * amp + sin(phase * 2.3 + 1.1) * amp * 0.28
+            let pt = CGPoint(x: p.x + CGFloat(wobble), y: p.y)
+            if i == 0 { wave.move(to: pt) } else { wave.addLine(to: pt) }
+            if i == segments { headPoint = pt }
+        }
+
+        let scale = max(0.4, headHalfW / 6.0)
+        // Soft wide outer neon glow
+        ctx.stroke(wave, with: .color(ribbonColor.opacity(0.28)), style: StrokeStyle(lineWidth: 16 * scale + 6, lineCap: .round, lineJoin: .round))
+        // Bright electric undulating ribbon
+        ctx.stroke(wave, with: .color(ribbonColor.opacity(0.92)), style: StrokeStyle(lineWidth: 6.5 * scale + 2.2, lineCap: .round, lineJoin: .round))
+        // Crisp white-hot core
+        ctx.stroke(wave, with: .color(Color.white.opacity(boost ? 1.0 : 0.88)), style: StrokeStyle(lineWidth: 2.2 * scale + 0.9, lineCap: .round, lineJoin: .round))
+
+        // Crackling burst / flare at the strike line where the held key meets the highway
+        let flick = 0.75 + 0.25 * sin(now * 37.0) + 0.12 * sin(now * 91.0)
+        let r = CGFloat(20.0 + 16.0 * flick) * max(0.6, min(1.4, scale))
+        let flareRect = CGRect(x: headPoint.x - r, y: headPoint.y - r * 0.8, width: r * 2, height: r * 1.6)
+        ctx.fill(
+            Path(ellipseIn: flareRect),
+            with: .radialGradient(
+                Gradient(colors: [Color.white.opacity(0.95), ribbonColor.opacity(0.75), .clear]),
+                center: headPoint,
+                startRadius: 1,
+                endRadius: r
+            )
+        )
+        // A few crackle spikes radiating from the flare
+        var spikes = Path()
+        for k in 0..<6 {
+            let ang = Double(k) / 6.0 * .pi * 2.0 + now * 6.0
+            let len = Double(r) * (0.9 + 0.6 * abs(sin(now * 23.0 + Double(k) * 1.7)))
+            spikes.move(to: headPoint)
+            spikes.addLine(to: CGPoint(x: headPoint.x + CGFloat(cos(ang) * len), y: headPoint.y + CGFloat(sin(ang) * len * 0.55)))
+        }
+        ctx.stroke(spikes, with: .color(Color.white.opacity(0.55 * flick)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
     }
 
     // MARK: - 6. Hit Flame/Spark Particles & Shockwave Rings

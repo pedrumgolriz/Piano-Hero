@@ -399,6 +399,9 @@ struct ResultsView: View {
                         statRow("MAX STREAK", "\(engine.maxStreak) notes", Color(red: 1.0, green: 0.78, blue: 0.16))
                         statRow("NOTES HIT", "\(engine.perfectCount + engine.greatCount + engine.goodCount) / \(max(1, engine.totalJudgedNotes))", Color(red: 0.22, green: 0.95, blue: 0.50))
                         statRow("AVG TIMING", String(format: "%+.0f ms", engine.averageTimingOffsetMs), .white)
+                        if engine.mode == .play && engine.wrongNotes > 0 {
+                            statRow("WRONG NOTES", "\(engine.wrongNotes)", Color(red: 1.0, green: 0.32, blue: 0.36))
+                        }
                     }
                     .frame(width: 240)
 
