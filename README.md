@@ -52,16 +52,21 @@ PianoHero turns any Bluetooth MIDI piano—especially light-up keyboards like **
   - Native CoreBluetooth BLE MIDI support for **The ONE Piano COLOR** and generic Bluetooth MIDI keyboards.
   - Lights up physical piano keys in real time for both falling notes and Practice wait-prompts, with configurable key-light protocols and LED key-offset calibration.
   - Also playable directly on macOS using your computer keyboard (white keys `A–K`, black keys `W–P`, lower octave `Z–M`, `Space` for Stage Boost).
-- **Three Modes: Listen, Practice, and Play**
+- **Built-in Piano Voice Switcher (256+ Voices)**
+  - Native SysEx voice control for **The ONE Piano COLOR** (`TOC` 256-voice table plus `TOK`, `TON`, `TOP`, `TOP3`, `TOPP`), with a searchable **Sound Picker**, quick presets, **Dual Layer** sound stacking (e.g., Piano + Strings), live active-tone readback, and instant single-packet All-LEDs-Off resets.
+  - **Auto per Song** automatically picks a fitting built-in voice for each piece (e.g., Honky-Tonk for ragtime, Harpsichord for Baroque, Church Organ for organ works, Strings for orchestral overtures) with per-song overrides or manual lock.
+- **Learning Mode (5 Units • 12 Interactive Lessons)**
+  - Step-by-step beginner curriculum from Middle C and 5-finger position through left-hand bass, two hands together, essential chords, thumb-under scales, and Grand Staff reading—complete with LED key lighting, demo playback, saved progress, and **Bridge Songs** that jump straight into real pieces in Practice Mode.
+- **Three Song Modes: Listen, Practice, and Play**
   - **Listen Mode:** Hear any song played back at 50%, 75%, or 100% speed—automatically routing MIDI playback through your connected piano's speakers (or falling back to device audio when disconnected) while lighting up the keys.
-  - **Practice Mode:** Wait-for-note learning with **Easy** (30–60s recognizable melody), **Medium** (60–90s two hands, simplified left hand), **Hard** (60–90s full two-hand arrangement), and a **Full Song** toggle. Includes **Strict Chord Mode** (every key in a chord stays lit until played together), **A–B Loop** with progress-bar scrubbing, and **Auto-Ramp Speed Trainer** (+5% speed per clean pass up to 100%).
+  - **Practice Mode:** Wait-for-note learning with **Easy** (30–60s recognizable melody), **Medium** (60–90s two hands, simplified left hand), **Hard** (60–90s full two-hand arrangement), and a **Full Song** toggle. Includes **Strict Chord Mode**, **A–B Loop** with progress-bar scrubbing, **Auto-Ramp Speed Trainer** (+5% per clean pass), and encouraging progress kept separate from Play Mode high scores and stars.
   - **Play Mode:** Full-song rhythm gameplay with a **1–2–3–4 Count-In**, optional **Metronome Click**, **Stage Meter**, **Combo Multiplier**, **Stage Boost**, and 5-star stage results.
-- **Automatic Hand & Finger (`1`–`5`) Guides**
-  - Color-coded Left Hand (**Amber**) and Right Hand (**Cyan**) finger numbers (`1` = Thumb … `5` = Pinky) rendered across the falling notes, on-screen 61-key keyboard, Practice prompts, and Grand Staff sheet music.
+- **Visual Two-Hand Finger Guide & Sheet Fingerings**
+  - Two top-down illustrated hands (**Amber** Left `5–4–3–2–1`, **Cyan** Right `1–2–3–4–5`) docked above the keyboard light up the exact fingers to press for single notes and chords across Learning, Practice, Play, and Listen modes, while `1`–`5` finger numbers stay on **Grand Staff** sheet music.
 - **Instant `HIGHWAY | SHEET` Player Toggle**
   - Switch mid-song between the 3D Arcade highway and a live scrolling **Grand Staff** (Treble + Bass clefs, ledger lines, accidentals, stems, and fingerings) synced 1:1 with the keyboard and LEDs.
-- **Career Tour Mode & Band Profile**
-  - 6 tiered venues (*Basement Practice → Coffeehouse Acoustic → Ragtime & Parlor Lounge → Romantic Theater → Symphony Hall → Carnegie Encore*) with 30 gigs, Encore unlocks, Fan/Rank progression, and a **Band Profile** tracking your daily practice streak, 7-day activity chart, and recent sessions.
+- **Career Tour Mode (60s Gigs) & Band Profile**
+  - 6 tiered venues (*Basement Practice → Coffeehouse Acoustic → Ragtime & Parlor Lounge → Romantic Theater → Symphony Hall → Carnegie Encore*) with 30 **60-second gigs** (automatically focusing on each song's most recognizable section), Encore unlocks, Fan/Rank progression, and a **Band Profile** tracking your daily practice streak, 7-day activity chart, and recent sessions.
 - **Any-Song Transpose & Hand Isolation**
   - Shift any song from `-6` to `+6` semitones on the fly and isolate **Right Hand**, **Left Hand**, or **Both**.
 - **Drag-and-Drop Sheet Music Import**
@@ -81,7 +86,7 @@ PianoHero turns any Bluetooth MIDI piano—especially light-up keyboards like **
 ### Build & Run
 1. **Clone the repository:**
    ```bash
-   git clone -b open-source https://github.com/pedrumgolriz/Piano-Hero.git
+   git clone https://github.com/pedrumgolriz/Piano-Hero.git
    cd Piano-Hero
    ```
 2. **Open `PianoHero.xcodeproj` in Xcode** (or regenerate it with `xcodegen generate`).
@@ -152,6 +157,10 @@ Direct link: **[buymeacoffee.com/expressed](https://www.buymeacoffee.com/express
 
 ---
 
+
+### Third-Party Open-Source Attribution
+
+- **[open-one-piano](https://github.com/vhorvath2010/open-one-piano)** (MIT License) — Bundled tone tables (`PianoHero/Resources/tones.json`) and SysEx protocol reference for built-in voice switching and LED control on The ONE Piano COLOR.
 
 ### Bundled MIDI Attribution
 

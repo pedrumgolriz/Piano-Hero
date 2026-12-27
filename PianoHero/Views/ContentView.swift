@@ -10,6 +10,11 @@ struct ContentView: View {
     @StateObject private var career = CareerManager()
     @StateObject private var bandProfile = BandProfileManager()
     @State private var showCareerMode = false
+    @State private var showLearningMode = false
+    @StateObject private var learningProgress = LearningProgressStore()
+    @State private var lessonModel: LessonPlayerModel? = nil
+    /// Set while a lesson is on screen so BLE piano notes are routed to the lesson instead of the game engine.
+    @State private var lessonInputRouter = LessonInputRouter()
 
     @State private var songs: [Song] = BuiltInSongs.all
     @State private var showBluetoothSheet = false
@@ -74,6 +79,47 @@ struct ContentView: View {
                 )
             } else if engine.isPlaying {
                 stagePlayView
+            } else if let lessonModel {
+                LessonPlayerView(
+                    model: lessonModel,
+                    bleManager: bleManager,
+                    progress: learningProgress,
+                    songs: songs,
+                    onBackToLessons: {
+                        lessonInputRouter.model = nil
+                        self.lessonModel = nil
+                        showLearningMode = true
+                        bleManager.resetAllKeyLights()
+                    },
+                    onOpenLesson: { lesson in
+                        let m = LessonPlayerModel(lesson: lesson)
+                        m.bleManager = bleManager
+                        lessonInputRouter.model = m
+                        self.lessonModel = m
+                    },
+                    onPlayBridgeSong: { song, tier in
+                        lessonInputRouter.model = nil
+                        self.lessonModel = nil
+                        showLearningMode = false
+                        bleManager.resetAllKeyLights()
+                        engine.practiceDifficulty = tier
+                        engine.handFilter = (tier == .easy) ? .right : .both
+                        engine.startSong(song, mode: .practice, careerVenue: nil)
+                    }
+                )
+                .id(lessonModel.lesson.id)
+            } else if showLearningMode {
+                LearningModeView(
+                    progress: learningProgress,
+                    bleManager: bleManager,
+                    onOpenLesson: { lesson in
+                        let m = LessonPlayerModel(lesson: lesson)
+                        m.bleManager = bleManager
+                        lessonInputRouter.model = m
+                        lessonModel = m
+                    },
+                    onBack: { showLearningMode = false }
+                )
             } else if showCareerMode {
                 CareerView(
                     career: career,
@@ -101,6 +147,9 @@ struct ContentView: View {
                     onOpenBluetooth: { showBluetoothSheet = true },
                     onOpenSettings: { showSettingsSheet = true },
                     onOpenCareer: { showCareerMode = true },
+                    onOpenLearning: { showLearningMode = true },
+                    learningCompleted: learningProgress.completedCount,
+                    learningTotal: learningProgress.totalCount,
                     careerStars: career.totalStars,
                     onOpenProfile: { showProfileSheet = true },
                     dailyStreak: bandProfile.currentDailyStreak,
@@ -118,11 +167,15 @@ struct ContentView: View {
             engine.bleManager = bleManager
             engine.careerManager = career
             engine.bandProfile = bandProfile
+            let router = lessonInputRouter
             bleManager.onNoteOn = { midi, vel in
                 engine.handleUserNoteOn(midi: midi, velocity: vel)
+                router.model?.noteOn(midi)
             }
             bleManager.onNoteOff = { midi in
                 engine.handleUserNoteOff(midi: midi)
+                lessonInputRouter.model?.noteOff(midi)
+                router.model?.noteOff(midi)
             }
             applyDemoLaunchArgIfPresent()
             #if os(macOS)
@@ -150,6 +203,9 @@ struct ContentView: View {
             case .failure(let err):
                 importErrorMessage = err.localizedDescription
             }
+        }
+        .onAppear {
+            PianoToneManager.shared.attach(to: bleManager)
         }
         .sheet(isPresented: $showBluetoothSheet) {
             BluetoothSheetView(bleManager: bleManager)
@@ -193,12 +249,24 @@ struct ContentView: View {
                         onBackToLibrary: { engine.stopToLibrary() },
                         onOpenBluetooth: { showBluetoothSheet = true },
                         onOpenSettings: { showSettingsSheet = true },
-                        onImportFile: { showFileImporter = true }
+                        onImportFile: { showFileImporter = true },
+                        availableWidth: geo.size.width
                     )
 
                     if engine.isPaused {
                         pauseOverlay
                     }
+                }
+
+                if engine.showFingerGuides && !engine.isPaused {
+                    HandGuideView(
+                        targets: engine.handGuideTargets,
+                        pressedNotes: engine.activePressedKeys.union(bleManager.activePressedNotes),
+                        compact: true,
+                        handFilter: engine.handFilter
+                    )
+                    .padding(.bottom, 5)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
                 PianoKeyboardView(
@@ -207,8 +275,8 @@ struct ContentView: View {
                     litLEDNotes: bleManager.litGuideNotes,
                     stageBoost: engine.isStageBoostActive,
                     horizontalInset: horizInset,
-                    fingerGuides: engine.keyboardFingerGuides,
-                    showFingerGuides: engine.showFingerGuides,
+                    fingerGuides: [:],
+                    showFingerGuides: false,
                     onNoteOn: { midi in engine.handleUserNoteOn(midi: midi, velocity: 100) },
                     onNoteOff: { midi in engine.handleUserNoteOff(midi: midi) }
                 )
@@ -307,6 +375,23 @@ struct ContentView: View {
             let screen = args[idx + 1].lowercased()
             if screen == "career" {
                 showCareerMode = true
+            } else if screen == "learning" {
+                showLearningMode = true
+            } else if screen.hasPrefix("lesson") {
+                // "lesson" = lesson 1, "lesson-7" = lesson 7, optional "-staff" / "-complete" suffix
+                let all = LearningCurriculum.allLessons
+                var lesson = all[0]
+                for l in all where screen.hasPrefix("lesson-\(l.number)") { lesson = l }
+                if screen == "lesson-staff" { lesson = all.first { $0.showsStaffByDefault } ?? lesson }
+                let m = LessonPlayerModel(lesson: lesson)
+                if lesson.number == 9 {
+                    // Jump to the first chord step so the screenshot shows a chord glowing.
+                    if let idx = lesson.steps.firstIndex(where: { $0.isChord }) { m.jumpForDemo(to: idx) }
+                }
+                if screen.hasSuffix("-complete") { m.completeForDemo() }
+                lessonInputRouter.model = m
+                lessonModel = m
+                showLearningMode = true
             } else if screen == "profile" {
                 bandProfile.loadDemoPreview()
                 showProfileSheet = true
@@ -326,7 +411,7 @@ struct ContentView: View {
             if event.isARepeat { return nil }
             // On the Song Library screen, leave keys alone so Search typing and the
             // setlist shortcuts (arrows, Return, P, L) reach SwiftUI.
-            if !engine.isPlaying && !engine.isFinished { return event }
+            if !engine.isPlaying && !engine.isFinished && lessonInputRouter.model == nil { return event }
             if event.keyCode == 49 { // Spacebar -> Stage Boost
                 engine.activateStageBoost()
                 return nil
@@ -340,17 +425,19 @@ struct ContentView: View {
                 if !heldMacKeys.contains(chars) {
                     heldMacKeys.insert(chars)
                     engine.handleUserNoteOn(midi: midi, velocity: 102)
+                    lessonInputRouter.model?.noteOn(midi)
                 }
                 return nil
             }
             return event
         }
         keyUpMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { event in
-            if !engine.isPlaying && !engine.isFinished { return event }
+            if !engine.isPlaying && !engine.isFinished && lessonInputRouter.model == nil { return event }
             if let chars = event.charactersIgnoringModifiers?.lowercased(),
                let midi = Self.macKeyToMidi[chars] {
                 heldMacKeys.remove(chars)
                 engine.handleUserNoteOff(midi: midi)
+                lessonInputRouter.model?.noteOff(midi)
                 return nil
             }
             return event
@@ -364,4 +451,10 @@ struct ContentView: View {
         keyUpMonitor = nil
     }
     #endif
+}
+
+/// Holds the active lesson model so long-lived BLE / keyboard callbacks can reach it.
+@MainActor
+final class LessonInputRouter {
+    var model: LessonPlayerModel?
 }

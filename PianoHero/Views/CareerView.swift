@@ -493,6 +493,15 @@ struct CareerView: View {
                         .font(.system(size: compact ? 14 : 16, weight: .black, design: .rounded))
                         .foregroundStyle(unlocked ? .white : .white.opacity(0.45))
                         .lineLimit(1)
+                    Text("60s GIG")
+                        .font(.system(size: 9, weight: .black, design: .rounded))
+                        .tracking(0.8)
+                        .foregroundStyle(unlocked ? cyan : .white.opacity(0.35))
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .overlay(Capsule().strokeBorder((unlocked ? cyan : Color.white).opacity(0.45), lineWidth: 1))
+                        .help("Each gig is 60 seconds of the song's most recognizable part")
                 }
 
                 HStack(spacing: 8) {

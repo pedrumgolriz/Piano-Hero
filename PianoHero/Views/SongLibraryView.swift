@@ -11,6 +11,9 @@ struct SongLibraryView: View {
     let onOpenBluetooth: () -> Void
     let onOpenSettings: () -> Void
     var onOpenCareer: () -> Void = {}
+    var onOpenLearning: () -> Void = {}
+    var learningCompleted: Int = 0
+    var learningTotal: Int = 12
     var careerStars: Int = 0
     var onOpenProfile: () -> Void = {}
     var dailyStreak: Int = 0
@@ -159,13 +162,19 @@ struct SongLibraryView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let compact = geo.size.height < 560 || geo.size.width < 820
+            let compact = geo.size.height < 560 || geo.size.width < 1000
             let narrow = geo.size.width < 760
             ZStack {
                 stageBackground
 
                 VStack(spacing: 0) {
-                    headerBanner(compact: compact, narrow: narrow)
+                    Group {
+                        if geo.size.width < 1400 {
+                            stackedHeaderBanner(compact: true, narrow: narrow)
+                        } else {
+                            headerBanner(compact: compact, narrow: narrow)
+                        }
+                    }
                     chromeStrip(compact: compact, narrow: narrow)
                     filterChipsRow(compact: compact)
                     splitPanel(compact: compact, narrow: narrow, totalWidth: geo.size.width)
@@ -187,10 +196,12 @@ struct SongLibraryView: View {
         .onAppear {
             if selectedSongID == nil { selectedSongID = filteredSongs.first?.id }
             DispatchQueue.main.async { listFocused = true }
+            PianoToneManager.shared.librarySelectedSong = selectedSong
         }
         .onChange(of: searchText) { _, _ in keepSelectionValid() }
         .onChange(of: selectedGenre) { _, _ in keepSelectionValid() }
         .onChange(of: selectedDifficulty) { _, _ in keepSelectionValid() }
+        .onChange(of: selectedSongID) { _, _ in PianoToneManager.shared.librarySelectedSong = selectedSong }
     }
 
     private func keepSelectionValid() {
@@ -338,6 +349,38 @@ struct SongLibraryView: View {
             .buttonStyle(.plain)
             .help("Open Band Profile & Daily Practice Streak")
 
+            Button(action: onOpenLearning) {
+                HStack(spacing: 7) {
+                    Image(systemName: "graduationcap.fill")
+                        .font(.system(size: compact ? 11 : 13, weight: .black))
+                    Text((narrow || compact) ? "LEARN" : "LEARNING MODE")
+                        .font(.system(size: compact ? 10 : 12, weight: .black, design: .rounded))
+                        .tracking(0.8)
+                        .fixedSize(horizontal: true, vertical: false)
+                    if !narrow {
+                        Text("\(learningCompleted)/\(learningTotal)")
+                            .font(.system(size: 10, weight: .black, design: .monospaced))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.black.opacity(0.25), in: Capsule())
+                    }
+                }
+                .foregroundStyle(.black)
+                .padding(.horizontal, compact ? 10 : 14)
+                .padding(.vertical, compact ? 6 : 9)
+                .background(
+                    LinearGradient(
+                        colors: [Color(red: 0.30, green: 0.96, blue: 0.62), Color(red: 0.10, green: 0.78, blue: 0.62)],
+                        startPoint: .top, endPoint: .bottom
+                    ),
+                    in: Capsule()
+                )
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.65), lineWidth: 1))
+                .shadow(color: Color(red: 0.20, green: 0.92, blue: 0.55).opacity(0.6), radius: 10)
+            }
+            .buttonStyle(.plain)
+            .help("Learning Mode: step-by-step beginner lessons that lead into real songs")
+
             Button(action: onOpenCareer) {
                 HStack(spacing: 7) {
                     Image(systemName: "trophy.fill")
@@ -368,6 +411,8 @@ struct SongLibraryView: View {
                 .shadow(color: gold.opacity(0.65), radius: 10)
             }
             .buttonStyle(.plain)
+
+            PianoSoundButton(style: .library, compact: compact || narrow, song: selectedSong)
 
             bluetoothPill(compact: compact, narrow: narrow)
 
@@ -414,6 +459,210 @@ struct SongLibraryView: View {
         .padding(.horizontal, compact ? 16 : 26)
         .padding(.top, compact ? 8 : 18)
         .padding(.bottom, compact ? 6 : 12)
+    }
+
+    /// iPad portrait / narrow windows: title on the first row, mode buttons on a second row so nothing is crushed.
+    private func stackedHeaderBanner(compact: Bool, narrow: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
+
+            VStack(alignment: .leading, spacing: compact ? 0 : 2) {
+                Text("SELECT SONG")
+                    .font(.system(size: compact ? 26 : 40, weight: .black, design: .default))
+                    .italic()
+                    .tracking(1.5)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [
+                                Color.white,
+                                Color(red: 0.78, green: 0.96, blue: 1.0),
+                                Color(red: 0.55, green: 0.86, blue: 0.95),
+                                Color.white
+                            ],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                    )
+                    .shadow(color: Color.cyan.opacity(0.65), radius: 10)
+                    .shadow(color: Color.black.opacity(0.8), radius: 2, y: 2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                if !compact {
+                    HStack(spacing: 8) {
+                        Text("PIANO HERO")
+                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .tracking(2.2)
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(
+                                LinearGradient(colors: [gold, Color(red: 1.0, green: 0.58, blue: 0.16)],
+                                               startPoint: .leading, endPoint: .trailing),
+                                in: Capsule()
+                            )
+                        Text("\(songs.count) SONGS")
+                            .font(.system(size: 10, weight: .black, design: .rounded))
+                            .tracking(1.6)
+                            .foregroundStyle(cyan)
+                    }
+                }
+            }
+
+            if false {
+                Text("\(songs.count) SONGS")
+                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .tracking(1.4)
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(gold, in: Capsule())
+            }
+
+            Spacer(minLength: 8)
+
+
+                Spacer(minLength: 8)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .center, spacing: 10) {
+            Button(action: onOpenProfile) {
+                HStack(spacing: 5) {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: compact ? 11 : 12, weight: .black))
+                        .foregroundStyle(Color(red: 1.0, green: 0.52, blue: 0.14))
+                    Text("PROFILE")
+                        .font(.system(size: compact ? 10 : 11, weight: .black, design: .rounded))
+                        .tracking(0.6)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text("\(dailyStreak)d")
+                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                        .foregroundStyle(Color(red: 1.0, green: 0.80, blue: 0.18))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.black.opacity(0.35), in: Capsule())
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, compact ? 9 : 12)
+                .padding(.vertical, compact ? 6 : 8)
+                .background(Color.white.opacity(0.11), in: Capsule())
+                .overlay(Capsule().strokeBorder(Color(red: 1.0, green: 0.52, blue: 0.14).opacity(0.55), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .help("Open Band Profile & Daily Practice Streak")
+
+            Button(action: onOpenLearning) {
+                HStack(spacing: 7) {
+                    Image(systemName: "graduationcap.fill")
+                        .font(.system(size: compact ? 11 : 13, weight: .black))
+                    Text((narrow || compact) ? "LEARN" : "LEARNING MODE")
+                        .font(.system(size: compact ? 10 : 12, weight: .black, design: .rounded))
+                        .tracking(0.8)
+                        .fixedSize(horizontal: true, vertical: false)
+                    if !narrow {
+                        Text("\(learningCompleted)/\(learningTotal)")
+                            .font(.system(size: 10, weight: .black, design: .monospaced))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.black.opacity(0.25), in: Capsule())
+                    }
+                }
+                .foregroundStyle(.black)
+                .padding(.horizontal, compact ? 10 : 14)
+                .padding(.vertical, compact ? 6 : 9)
+                .background(
+                    LinearGradient(
+                        colors: [Color(red: 0.30, green: 0.96, blue: 0.62), Color(red: 0.10, green: 0.78, blue: 0.62)],
+                        startPoint: .top, endPoint: .bottom
+                    ),
+                    in: Capsule()
+                )
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.65), lineWidth: 1))
+                .shadow(color: Color(red: 0.20, green: 0.92, blue: 0.55).opacity(0.6), radius: 10)
+            }
+            .buttonStyle(.plain)
+            .help("Learning Mode: step-by-step beginner lessons that lead into real songs")
+
+            Button(action: onOpenCareer) {
+                HStack(spacing: 7) {
+                    Image(systemName: "trophy.fill")
+                        .font(.system(size: compact ? 11 : 13, weight: .black))
+                    Text("CAREER MODE")
+                        .font(.system(size: compact ? 10 : 12, weight: .black, design: .rounded))
+                        .tracking(0.8)
+                        .fixedSize(horizontal: true, vertical: false)
+                    if careerStars > 0 && !narrow {
+                        Text("\(careerStars)★")
+                            .font(.system(size: 10, weight: .black, design: .monospaced))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.black.opacity(0.25), in: Capsule())
+                    }
+                }
+                .foregroundStyle(.black)
+                .padding(.horizontal, compact ? 10 : 14)
+                .padding(.vertical, compact ? 6 : 9)
+                .background(
+                    LinearGradient(
+                        colors: [gold, Color(red: 1.0, green: 0.56, blue: 0.14)],
+                        startPoint: .top, endPoint: .bottom
+                    ),
+                    in: Capsule()
+                )
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.65), lineWidth: 1))
+                .shadow(color: gold.opacity(0.65), radius: 10)
+            }
+            .buttonStyle(.plain)
+
+            PianoSoundButton(style: .library, compact: compact || narrow, song: selectedSong)
+
+            bluetoothPill(compact: compact, narrow: narrow)
+
+            Button(action: onOpenCredits) {
+                HStack(spacing: 5) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.system(size: compact ? 11 : 12, weight: .bold))
+                        .foregroundStyle(gold)
+                    if !narrow {
+                        Text("CREDITS")
+                            .font(.system(size: compact ? 10 : 11, weight: .black, design: .rounded))
+                            .tracking(0.6)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, compact ? 9 : 12)
+                .padding(.vertical, compact ? 6 : 8)
+                .background(
+                    LinearGradient(colors: [Color.white.opacity(0.18), Color.white.opacity(0.06)],
+                                   startPoint: .top, endPoint: .bottom),
+                    in: Capsule()
+                )
+                .overlay(Capsule().strokeBorder(gold.opacity(0.45), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .help("Credits, Open Source License & Tip Jar")
+
+            Button(action: onOpenSettings) {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: compact ? 14 : 17, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: compact ? 32 : 40, height: compact ? 32 : 40)
+                    .background(
+                        LinearGradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.06)],
+                                       startPoint: .top, endPoint: .bottom),
+                        in: Circle()
+                    )
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .help("Settings")
+
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
     }
 
     private func bluetoothPill(compact: Bool, narrow: Bool) -> some View {

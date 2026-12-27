@@ -41,11 +41,19 @@ struct HUDView: View {
                     }
                 } else {
                     HStack(alignment: .center) {
-                        leftArcadeCluster
-                            .padding(.leading, 16)
+                        if engine.mode == .practice {
+                            // Practice: encouraging progress instead of arcade score / multiplier / Stage Boost.
+                            practiceProgressCluster
+                                .padding(.leading, 16)
+                        } else {
+                            leftArcadeCluster
+                                .padding(.leading, 16)
+                        }
                         Spacer()
-                        rightStageMeter
-                            .padding(.trailing, 16)
+                        if engine.mode != .practice {
+                            rightStageMeter
+                                .padding(.trailing, 16)
+                        }
                     }
                 }
 
@@ -193,13 +201,88 @@ struct HUDView: View {
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
     }
 
+    /// Width available to the top bar, measured live so the layout can adapt per device/orientation.
+    /// Width of the player stage, supplied by ContentView (a GeometryReader there knows the real size).
+    var availableWidth: CGFloat = 0
+    private var topBarWidth: CGFloat { availableWidth }
+    /// Minimum bar width that fits every control plus the Sound pill on one row.
+    private static let singleRowMinWidth: CGFloat = 1240
+
+    private var modeSegmentedPill: some View {
+        HStack(spacing: 2) {
+            ForEach(GameMode.allCases) { m in
+                let active = engine.mode == m
+                Button {
+                    if engine.song != nil, engine.mode != m {
+                        engine.switchMode(m)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        if m == .listen {
+                            Image(systemName: "speaker.wave.2.fill")
+                                .font(.system(size: 9, weight: .black))
+                        }
+                        Text(m.rawValue.uppercased())
+                            .font(.system(size: 11, weight: .black, design: .rounded))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .foregroundStyle(active ? .black : .white.opacity(0.75))
+                    .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            active ? Self.modeColor(m) : Color.clear,
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(Color.black.opacity(0.55), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+    }
+
     // MARK: - Top Translucent Stage Bar
 
     private var topBar: some View {
-        HStack(spacing: 10) {
+        // Keep the single-row bar whenever it fits (macOS, wide iPad landscape).
+        // On narrower widths (iPad portrait, iPhone) the Sound pill moves to its own
+        // slim row underneath so nothing in the main row gets squeezed or wraps.
+        // Width-driven layout (ViewThatFits can't be used here: flexible children like the
+        // progress bar let an over-wide row report that it "fits" by compressing its pills).
+        //  1. Wide (macOS, large iPad landscape): everything, including Sound, on one row.
+        //  2. Medium (iPad portrait / landscape): Sound moves to a slim second row.
+        //  3. Narrow (iPhone portrait): the main row scrolls horizontally, Sound on the second row.
+        Group {
+            if topBarWidth >= Self.singleRowMinWidth {
+                topBarRow(includeSound: true)
+            } else {
+                // iPad / iPhone: the original controls keep their natural size on a horizontally
+                // scrollable row (nothing squeezed or wrapped), and Sound sits on a slim row below.
+                VStack(alignment: .trailing, spacing: 6) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        topBarRow(includeSound: false)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    PianoSoundButton(style: .player, song: engine.song)
+                        .padding(.trailing, 12)
+                }
+            }
+        }
+        // Measure the width the parent offers (not the row's own ideal width, which can be
+        // wider than the screen and would otherwise lock the layout into the single-row mode).
+        .frame(maxWidth: .infinity)
+    }
+
+    private func topBarRow(includeSound: Bool) -> some View {
+        let row = HStack(spacing: 10) {
             Button(action: onBackToLibrary) {
                 Label("Songs", systemImage: "chevron.left")
                     .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 7)
@@ -223,6 +306,17 @@ struct HUDView: View {
                             .padding(.vertical, 2)
                             .background(diff.color, in: Capsule())
                     }
+                    if engine.isCareerGig {
+                        Text("60s GIG")
+                            .font(.system(size: 9, weight: .black, design: .rounded))
+                            .tracking(0.8)
+                            .foregroundStyle(.black)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color(red: 1.0, green: 0.82, blue: 0.22), in: Capsule())
+                            .help("Career gig: 60 seconds of the song's most recognizable part")
+                    }
                 }
                 progressScrubberBar
             }
@@ -234,6 +328,8 @@ struct HUDView: View {
                             .font(.system(size: 11, weight: .bold))
                         Text(engine.furEliseInAMajor ? "A Major" : "A Minor")
                             .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundStyle(engine.furEliseInAMajor ? .black : .white)
                     .padding(.horizontal, 10)
@@ -250,37 +346,11 @@ struct HUDView: View {
 
             Spacer(minLength: 6)
 
-            // Listen / Practice / Play Segmented Pill
-            HStack(spacing: 2) {
-                ForEach(GameMode.allCases) { m in
-                    let active = engine.mode == m
-                    Button {
-                        if engine.song != nil, engine.mode != m {
-                            engine.switchMode(m)
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            if m == .listen {
-                                Image(systemName: "speaker.wave.2.fill")
-                                    .font(.system(size: 9, weight: .black))
-                            }
-                            Text(m.rawValue.uppercased())
-                                .font(.system(size: 11, weight: .black, design: .rounded))
-                        }
-                        .foregroundStyle(active ? .black : .white.opacity(0.75))
-                        .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(
-                                active ? Self.modeColor(m) : Color.clear,
-                                in: Capsule()
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
+            modeSegmentedPill
+
+            if includeSound {
+                PianoSoundButton(style: .player, song: engine.song)
             }
-            .padding(3)
-            .background(Color.black.opacity(0.55), in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
 
             heroSheetTogglePill
             if engine.mode != .practice {
@@ -397,6 +467,7 @@ struct HUDView: View {
         .background(.ultraThinMaterial.opacity(0.85), in: RoundedRectangle(cornerRadius: 16))
         .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        return row
     }
 
     // MARK: - Compact Left Arcade Cluster (tucked cleanly left of the chrome rail!)
@@ -511,7 +582,60 @@ struct HUDView: View {
         .offset(y: -36)
     }
 
-    // MARK: - Curved Stage Meter Gauge
+    // MARK: - Practice Progress Cluster (encouraging, no arcade score)
+
+    private var practiceProgressCluster: some View {
+        let emerald = Self.practiceEmerald
+        let total = max(1, engine.activeNotes.count)
+        let done = min(total, engine.perfectCount + engine.greatCount + engine.goodCount)
+        let frac = CGFloat(done) / CGFloat(total)
+        return VStack(alignment: .center, spacing: 12) {
+            VStack(spacing: 2) {
+                Text("PRACTICE")
+                    .font(.system(size: 9, weight: .black, design: .rounded))
+                    .tracking(2.0)
+                    .foregroundStyle(emerald)
+                Text("\(done) / \(total)")
+                    .font(.system(size: 24, weight: .black, design: .monospaced))
+                    .foregroundStyle(.white)
+                Text("NOTES")
+                    .font(.system(size: 8.5, weight: .black, design: .rounded))
+                    .tracking(1.4)
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+            .frame(width: 136)
+            .padding(.vertical, 9)
+            .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(emerald.opacity(0.45), lineWidth: 1.2))
+
+            VStack(spacing: 5) {
+                Text("\(engine.streak) STREAK")
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .foregroundStyle(Color(red: 1.0, green: 0.82, blue: 0.22))
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.black.opacity(0.75))
+                        Capsule()
+                            .fill(emerald)
+                            .frame(width: g.size.width * max(0, min(1, frac)))
+                    }
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+                }
+                .frame(width: 112, height: 8)
+                Text("BEST \(engine.maxStreak)")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(width: 136)
+            .background(Color.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+        }
+        .offset(y: -36)
+    }
+
+    // MARK: - Authentic Curved Arcade Stage Meter Gauge
 
     private var rightStageMeter: some View {
         VStack(spacing: 4) {

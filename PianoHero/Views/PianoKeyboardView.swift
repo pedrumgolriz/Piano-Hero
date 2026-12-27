@@ -10,6 +10,8 @@ struct PianoKeyboardView: View {
     let horizontalInset: CGFloat
     var fingerGuides: [Int: (hand: PianoHand, finger: Int)] = [:]
     var showFingerGuides: Bool = true
+    /// Optional per-key hand coloring for waiting target keys (Learning Mode: amber LH / cyan RH).
+    var targetHands: [Int: PianoHand] = [:]
     let onNoteOn: (Int) -> Void
     let onNoteOff: (Int) -> Void
 
@@ -90,7 +92,8 @@ struct PianoKeyboardView: View {
                         colors: isPressed
                             ? [noteColor.opacity(0.95), noteColor.opacity(0.60)]
                             : (isWaiting
-                                ? [Color(red: 1.0, green: 0.78, blue: 0.84), Color(red: 1.0, green: 0.92, blue: 0.95)]
+                                ? (targetHands[key.midi].map { [$0.guideColor.opacity(0.55), $0.guideColor.opacity(0.95)] }
+                                    ?? [Color(red: 1.0, green: 0.78, blue: 0.84), Color(red: 1.0, green: 0.92, blue: 0.95)])
                                 : [Color(red: 0.92, green: 0.93, blue: 0.96), Color.white, Color(red: 0.86, green: 0.88, blue: 0.92)]),
                         startPoint: .top,
                         endPoint: .bottom
@@ -98,7 +101,7 @@ struct PianoKeyboardView: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 4)
-                        .strokeBorder(isWaiting ? Color(red: 1.0, green: 0.18, blue: 0.38) : Color.black.opacity(0.45), lineWidth: isWaiting ? 2.0 : 0.8)
+                        .strokeBorder(isWaiting ? (targetHands[key.midi]?.guideColor ?? Color(red: 1.0, green: 0.18, blue: 0.38)) : Color.black.opacity(0.45), lineWidth: isWaiting ? 2.0 : 0.8)
                 )
                 .shadow(color: isPressed ? noteColor.opacity(0.7) : .black.opacity(0.35), radius: isPressed ? 6 : 2, y: isPressed ? 0 : 2)
                 .offset(y: isPressed ? 3 : 0)
@@ -165,7 +168,8 @@ struct PianoKeyboardView: View {
                         colors: isPressed
                             ? [noteColor, noteColor.opacity(0.65)]
                             : (isWaiting
-                                ? [Color(red: 0.88, green: 0.12, blue: 0.34), Color(red: 0.45, green: 0.05, blue: 0.18)]
+                                ? (targetHands[key.midi].map { [$0.guideColor, $0.guideColor.opacity(0.55)] }
+                                    ?? [Color(red: 0.88, green: 0.12, blue: 0.34), Color(red: 0.45, green: 0.05, blue: 0.18)])
                                 : [Color(red: 0.22, green: 0.23, blue: 0.28), Color(red: 0.07, green: 0.07, blue: 0.10), Color(red: 0.14, green: 0.15, blue: 0.19)]),
                         startPoint: .top,
                         endPoint: .bottom

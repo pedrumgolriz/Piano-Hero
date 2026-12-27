@@ -454,18 +454,8 @@ struct HighwayView: View {
             )
             ctx.fill(Path(roundedRect: glossRect, cornerRadius: glossRect.height * 0.5), with: .color(Color.white.opacity(0.72 * opacity)))
 
-            // Bold Hand & Finger Number (1–5) centered on gem when Finger Guides are ON
-            if engine.showFingerGuides, let finger = note.finger, gemH >= 9.5, gemW >= 9.0 {
-                let fontSize = max(8.5, min(13.0, gemH * 0.72))
-                let badgeR = min(gemW, gemH) * 0.44
-                let badgeRect = CGRect(x: p.x - badgeR, y: p.y - badgeR, width: badgeR * 2, height: badgeR * 2)
-                ctx.fill(Path(ellipseIn: badgeRect), with: .color(Color.black.opacity(0.74 * opacity)))
-                ctx.stroke(Path(ellipseIn: badgeRect), with: .color(note.hand.guideColor.opacity(0.95 * opacity)), lineWidth: max(0.8, 1.3 * p.scale))
-                let fingerLabel = Text("\(finger)")
-                    .font(.system(size: fontSize, weight: .black, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(opacity))
-                ctx.draw(fingerLabel, at: CGPoint(x: p.x, y: p.y))
-            }
+            // Finger numbers are shown by the Two Small Hands guide above the keyboard (and on Sheet Music),
+            // keeping the falling highway notes clean.
 
             // Practice Mode Waiting Chord Ring + Note Name Pill!
             if state == .waiting {

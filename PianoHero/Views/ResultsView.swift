@@ -11,6 +11,8 @@ struct ResultsView: View {
     var body: some View {
         if engine.mode == .listen {
             listenCompleteView
+        } else if engine.mode == .practice {
+            practiceCompleteView
         } else {
             scoredResultsView
         }
@@ -119,6 +121,150 @@ struct ResultsView: View {
         }
     }
 
+    // MARK: - Practice Mode completion (encouraging summary — never a Play Mode high score / star record)
+
+    private var practiceCompleteView: some View {
+        let emerald = Color(red: 0.22, green: 0.94, blue: 0.60)
+        let gold = Color(red: 1.0, green: 0.82, blue: 0.22)
+        let notesHit = engine.perfectCount + engine.greatCount + engine.goodCount
+        let total = max(notesHit, engine.activeNotes.count)
+        let dailyStreak = engine.bandProfile?.currentDailyStreak ?? 0
+        let encouragement: String = {
+            if total > 0 && notesHit >= total { return "Every note played — beautifully done!" }
+            if engine.accuracy >= 90 { return "Great work! You're really getting this one." }
+            if engine.accuracy >= 70 { return "Nice progress! Keep it up." }
+            return "Good practice! Every run makes it easier."
+        }()
+
+        return ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.02, green: 0.08, blue: 0.08),
+                    Color(red: 0.03, green: 0.14, blue: 0.12),
+                    Color(red: 0.02, green: 0.02, blue: 0.06)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
+            RadialGradient(
+                colors: [emerald.opacity(0.24), .clear],
+                center: .top,
+                startRadius: 20,
+                endRadius: 480
+            )
+            .ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 22) {
+                    VStack(spacing: 6) {
+                        Text("PRACTICE COMPLETE!")
+                            .font(.system(size: 13, weight: .black, design: .rounded))
+                            .tracking(3.0)
+                            .foregroundStyle(emerald)
+                        Text(engine.song?.title ?? "Song")
+                            .font(.system(size: 36, weight: .black, design: .rounded))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                        Text(engine.song?.artist ?? "")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.65))
+                        Text(encouragement)
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundStyle(gold)
+                            .padding(.top, 4)
+                    }
+
+                    HStack(spacing: 14) {
+                        practiceStat("NOTES PRACTICED", "\(notesHit) / \(total)", emerald)
+                        practiceStat("ACCURACY", String(format: "%.0f%%", engine.accuracy), .cyan)
+                        practiceStat("BEST STREAK", "\(engine.maxStreak)", gold)
+                        practiceStat("DAILY STREAK", dailyStreak == 1 ? "1 day" : "\(dailyStreak) days", Color(red: 1.0, green: 0.55, blue: 0.25))
+                    }
+
+                    HStack(spacing: 8) {
+                        Image(systemName: "flame.fill")
+                            .foregroundStyle(Color(red: 1.0, green: 0.55, blue: 0.25))
+                        Text(dailyStreak > 0 ? "Daily practice streak counted!" : "Practice session saved to your streak.")
+                            .foregroundStyle(.white.opacity(0.8))
+                        Text("•")
+                            .foregroundStyle(.white.opacity(0.4))
+                        Text("Practice doesn't change your Play Mode high score or stars.")
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+
+                    HStack(spacing: 14) {
+                        Button(action: onReplay) {
+                            Label("Practice Again", systemImage: "arrow.counterclockwise")
+                                .font(.system(size: 14, weight: .black, design: .rounded))
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 13)
+                                .background(emerald, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(action: onSwitchMode) {
+                            Label("Try Play Mode", systemImage: "flame.fill")
+                                .font(.system(size: 14, weight: .black, design: .rounded))
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 13)
+                                .background(
+                                    LinearGradient(colors: [Color(red: 1.0, green: 0.84, blue: 0.16), Color(red: 1.0, green: 0.45, blue: 0.14)], startPoint: .leading, endPoint: .trailing),
+                                    in: Capsule()
+                                )
+                        }
+                        .buttonStyle(.plain)
+
+                        if let onBackToCareer {
+                            Button(action: onBackToCareer) {
+                                Label("Back to Career", systemImage: "trophy.fill")
+                                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                                    .foregroundStyle(gold)
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 13)
+                                    .background(Color.white.opacity(0.12), in: Capsule())
+                                    .overlay(Capsule().strokeBorder(gold.opacity(0.55), lineWidth: 1.2))
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Button(action: onLibrary) {
+                            Label("Song Library", systemImage: "music.note.list")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 13)
+                                .background(Color.white.opacity(0.10), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(32)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func practiceStat(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(spacing: 6) {
+            Text(value)
+                .font(.system(size: 26, weight: .black, design: .monospaced))
+                .foregroundStyle(color)
+            Text(label)
+                .font(.system(size: 10, weight: .black, design: .rounded))
+                .tracking(1.2)
+                .foregroundStyle(.white.opacity(0.6))
+        }
+        .frame(width: 150)
+        .padding(.vertical, 16)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(color.opacity(0.35), lineWidth: 1.2))
+    }
+
     private var scoredResultsView: some View {
         ZStack {
             LinearGradient(
@@ -148,7 +294,7 @@ struct ResultsView: View {
 
                 // Header
                 VStack(spacing: 6) {
-                    Text(engine.mode == .play ? "STAGE COMPLETE!" : "PRACTICE COMPLETE!")
+                    Text(engine.isCareerGig ? "CAREER GIG COMPLETE!" : (engine.mode == .play ? "STAGE COMPLETE!" : "PRACTICE COMPLETE!"))
                         .font(.system(size: 13, weight: .black, design: .rounded))
                         .tracking(3.0)
                         .foregroundStyle(Color(red: 1.0, green: 0.82, blue: 0.22))

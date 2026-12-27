@@ -28,6 +28,9 @@ final class GameEngine: ObservableObject {
     /// Cached passage for the current song / tier / full-song / hand-filter combination.
     private var cachedPassage: PracticePassage? = nil
     private var cachedPassageKey: String = ""
+    /// Cached Career Mode gig excerpt (~60s of the song's most recognizable part).
+    private var cachedCareerGig: CareerGigExcerpt? = nil
+    private var cachedCareerGigKey: String = ""
 
     // Playback state
     /// Per-frame playback clock. Deliberately NOT @Published: the 60–120fps highway Canvas reads it
@@ -195,6 +198,26 @@ final class GameEngine: ObservableObject {
         return p
     }
 
+    /// True while a Career Mode gig is being played in Play Mode (the gig is a ~60s excerpt).
+    var isCareerGig: Bool { activeCareerVenue != nil && mode == .play }
+
+    /// The Career Mode gig excerpt for the current song (nil outside Career Mode Play).
+    var careerGigExcerpt: CareerGigExcerpt? {
+        guard isCareerGig, let song else { return nil }
+        let key = "\(song.id)|\(song.notes.count)|\(furEliseInAMajor)"
+        if let cached = cachedCareerGig, key == cachedCareerGigKey { return cached }
+        let g = PracticeTierBuilder.careerGigExcerpt(for: song)
+        cachedCareerGig = g
+        cachedCareerGigKey = key
+        return g
+    }
+
+    /// True when the current Career gig is a trimmed excerpt (song longer than ~60s).
+    var isCareerGigExcerpt: Bool {
+        guard let g = careerGigExcerpt else { return false }
+        return !g.isWholeSong
+    }
+
     /// e.g. "EASY • Right Hand • 0:45" or "MEDIUM • 2 Hands • 1:15 • 0:15–1:30" or "HARD • Full Both Hands • 4:12 • Full Song"
     var practiceTierSummary: String {
         guard let p = practicePassage else { return practiceDifficulty.shortLabel }
@@ -220,6 +243,9 @@ final class GameEngine: ObservableObject {
     var playbackTimeBounds: (start: Double, end: Double) {
         if mode == .practice, let p = practicePassage {
             return (p.playbackStart, max(p.playbackStart + 0.5, p.playbackEnd))
+        }
+        if isCareerGigExcerpt, let g = careerGigExcerpt {
+            return (g.playbackStart, max(g.playbackStart + 0.5, g.playbackEnd))
         }
         refreshActiveNotesCacheIfNeeded()
         return (0.0, max(1.0, song == nil ? 1.0 : cachedSongDuration))
@@ -260,7 +286,7 @@ final class GameEngine: ObservableObject {
 
     private func activeNotesKey() -> String {
         guard let song else { return "nil" }
-        return "\(song.id)|\(song.notes.count)|\(mode)|\(handFilter.rawValue)|\(practiceDifficulty.rawValue)|\(practiceFullSong)|\(furEliseInAMajor)|\(transposeSemitones)"
+        return "\(song.id)|\(song.notes.count)|\(mode)|\(handFilter.rawValue)|\(practiceDifficulty.rawValue)|\(practiceFullSong)|\(furEliseInAMajor)|\(transposeSemitones)|career:\(isCareerGigExcerpt)"
     }
 
     private func applyTranspose(to notes: [PianoNote]) -> [PianoNote] {
@@ -307,14 +333,21 @@ final class GameEngine: ObservableObject {
             notes = p.notes
         } else {
             // Play / Listen Mode: full song (hand filter still available).
+            // Career Mode gigs: ~60s excerpt of the most recognizable part (all notes inside it).
+            let source: [PianoNote]
+            if isCareerGigExcerpt, let g = careerGigExcerpt {
+                source = g.notes
+            } else {
+                source = song.notes
+            }
             switch handFilter {
-            case .both: notes = song.notes
+            case .both: notes = source
             case .right:
-                let f = song.notes.filter { $0.hand == .right }
-                notes = f.isEmpty ? song.notes : f
+                let f = source.filter { $0.hand == .right }
+                notes = f.isEmpty ? source : f
             case .left:
-                let f = song.notes.filter { $0.hand == .left }
-                notes = f.isEmpty ? song.notes : f
+                let f = source.filter { $0.hand == .left }
+                notes = f.isEmpty ? source : f
             }
         }
         cachedActiveNotes = Self.sortedByStart(applyTranspose(to: notes))
@@ -467,6 +500,31 @@ final class GameEngine: ObservableObject {
         return map
     }
 
+    /// Targets for the Two Small Hands guide: the Practice chord waiting at the strike line,
+    /// or (Listen / Play) the notes sounding now or arriving within 0.35s.
+    var handGuideTargets: [HandGuideCue] {
+        var cues: [HandGuideCue] = []
+        var seen = Set<String>()
+        func add(_ n: PianoNote) {
+            guard let f = n.finger else { return }
+            let cue = HandGuideCue(hand: n.hand, finger: max(1, min(5, f)), midiNote: n.playableMidiNote)
+            let key = "\(cue.hand.rawValue)-\(cue.finger)"
+            if seen.insert(key).inserted { cues.append(cue) }
+        }
+        if !waitingGroupIds.isEmpty {
+            for n in activeNotes where waitingGroupIds.contains(n.id) { add(n) }
+            return cues
+        }
+        if mode == .practice { return cues }
+        let t = currentTime
+        let range = windowRange(activeNotes, from: t - 0.12, to: t + 0.35, maxDuration: cachedMaxNoteDuration)
+        for i in range {
+            let n = activeNotes[i]
+            if n.endTime >= t - 0.05 && n.startTime <= t + 0.35 { add(n) }
+        }
+        return cues
+    }
+
     private func publishProgressIfNeeded(force: Bool = false) {
         let f = exactPlaybackProgressFraction
         let now = Date().timeIntervalSinceReferenceDate
@@ -547,11 +605,14 @@ final class GameEngine: ObservableObject {
             loopPointB = nil
         }
         self.song = resolvedSong
+        PianoToneManager.shared.songDidStart(resolvedSong)
         self.mode = mode
         cachedPassage = nil
         resetRunState()
         if mode == .practice, let p = practicePassage {
             self.currentTime = p.playbackStart
+        } else if isCareerGigExcerpt, let g = careerGigExcerpt {
+            self.currentTime = g.playbackStart
         }
         isPlaying = true
         isPaused = false
@@ -800,7 +861,7 @@ final class GameEngine: ObservableObject {
             let updated = BuiltInSongs.furElise(inAMajor: furEliseInAMajor)
             self.song = updated
             if wasPlaying {
-                startSong(updated, mode: currentMode)
+                startSong(updated, mode: currentMode, careerVenue: activeCareerVenue)
             }
         }
     }
@@ -843,7 +904,8 @@ final class GameEngine: ObservableObject {
 
     func restart() {
         guard let song else { return }
-        startSong(song, mode: mode)
+        // Keep the Career context so replaying a gig stays a 60s Career gig.
+        startSong(song, mode: mode, careerVenue: activeCareerVenue)
         if mode == .practice { lightFirstPracticeTargets() }
     }
 
@@ -862,6 +924,7 @@ final class GameEngine: ObservableObject {
     }
 
     func stopToLibrary() {
+        PianoToneManager.shared.songDidEnd()
         flushActivePlayTime()
         cancelCountIn()
         isPlaying = false
@@ -877,13 +940,13 @@ final class GameEngine: ObservableObject {
     func switchMode(_ newMode: GameMode) {
         guard let song else { return }
         silenceListenPlayback()
-        startSong(song, mode: newMode)
+        startSong(song, mode: newMode, careerVenue: activeCareerVenue)
     }
 
     func activateStageBoost() {
         guard !isStageBoostActive && stageBoost >= 0.50 else { return }
         isStageBoostActive = true
-        streakBannerText = "STAGE BOOST! 8X"
+        streakBannerText = "STAGE BOOST! 8X BOOSTED"
     }
 
     // MARK: - Frame Update (driven by TimelineView(.animation))
@@ -1095,7 +1158,8 @@ final class GameEngine: ObservableObject {
             }
         }
 
-        if currentTime >= songDuration {
+        let endTime = (isCareerGigExcerpt ? careerGigExcerpt?.playbackEnd : nil) ?? songDuration
+        if currentTime >= endTime {
             finishSong()
         }
     }
@@ -1548,16 +1612,21 @@ final class GameEngine: ObservableObject {
                 maxStreak: maxStreak,
                 durationSeconds: currentTime
             )
-            let record = SongHighScore(
-                bestScore: score,
-                bestAccuracy: accuracy,
-                bestStars: starRating,
-                bestGrade: grade,
-                maxStreak: maxStreak
-            )
-            HighScoreStore.save(songId: song.id, score: record)
-            highScores = HighScoreStore.loadAll()
-            if activeCareerVenue != nil {
+            // Only Play Mode writes the song's high score / stars / best accuracy.
+            // Practice Mode is encouraging feedback only and never touches Play Mode records.
+            if mode == .play {
+                let record = SongHighScore(
+                    bestScore: score,
+                    bestAccuracy: accuracy,
+                    bestStars: starRating,
+                    bestGrade: grade,
+                    maxStreak: maxStreak
+                )
+                HighScoreStore.save(songId: song.id, score: record)
+                highScores = HighScoreStore.loadAll()
+            }
+            // Career gig progress is earned in Play Mode only (Career Practice / Listen never clears a gig).
+            if activeCareerVenue != nil && mode == .play {
                 lastCareerOutcome = careerManager?.recordCompletion(
                     songId: song.id,
                     stars: starRating,

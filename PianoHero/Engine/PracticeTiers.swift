@@ -280,7 +280,14 @@ enum PracticeTierBuilder {
     }
 
     static func findRecognizableWindow(allNotes: [PianoNote], tierNotes: [PianoNote], songFirst: Double, songLast: Double, tier: PracticeDifficulty) -> (start: Double, end: Double) {
-        let w = tier.window
+        findRecognizableWindow(allNotes: allNotes, songFirst: songFirst, songLast: songLast, window: tier.window)
+    }
+
+    /// Career Mode gig window: ~60 seconds of the song's most recognizable part (never more than 60s).
+    static let careerGigWindow: (min: Double, target: Double, max: Double) = (45, 60, 60)
+    static let careerGigMaxLength: Double = 60
+
+    static func findRecognizableWindow(allNotes: [PianoNote], songFirst: Double, songLast: Double, window w: (min: Double, target: Double, max: Double)) -> (start: Double, end: Double) {
         let melody = melodyLine(allNotes)
         let onsets = onsetTimes(allNotes)
         var starts = phraseStarts(allNotes)
@@ -346,3 +353,74 @@ enum PracticeTierBuilder {
     }
 }
 
+/// Career Mode gig excerpt: ~60 seconds of the song's most recognizable part, played in Play Mode
+/// with every note (no tier simplification). Notes keep their ORIGINAL song timeline.
+struct CareerGigExcerpt {
+    var notes: [PianoNote]
+    /// Excerpt bounds in the original song timeline (seconds).
+    var sourceStart: Double
+    var sourceEnd: Double
+    /// Playback time at which the gig ends (after the last excerpt note rings out).
+    var playbackEnd: Double
+    /// Playback time the gig starts from.
+    var playbackStart: Double
+    /// True when the whole song is used (song is already <= 60s, or the window covers it all).
+    var isWholeSong: Bool
+
+    var length: Double { max(0, sourceEnd - sourceStart) }
+}
+
+extension PracticeTierBuilder {
+    /// Lead-in (seconds) before the first excerpt note when the gig starts mid-song.
+    static let careerGigLeadIn = 2.0
+
+    static func careerGigExcerpt(for song: Song) -> CareerGigExcerpt {
+        let all = song.notes.sorted { $0.startTime == $1.startTime ? $0.midiNote < $1.midiNote : $0.startTime < $1.startTime }
+        guard let songFirst = all.first?.startTime, let songLast = all.map(\.endTime).max() else {
+            return CareerGigExcerpt(notes: song.notes, sourceStart: 0, sourceEnd: song.duration, playbackEnd: song.duration, playbackStart: 0, isWholeSong: true)
+        }
+        let span = songLast - songFirst
+        if span <= careerGigMaxLength {
+            return CareerGigExcerpt(notes: all, sourceStart: songFirst, sourceEnd: songLast, playbackEnd: song.duration, playbackStart: 0, isWholeSong: true)
+        }
+
+        let win = findRecognizableWindow(allNotes: all, songFirst: songFirst, songLast: songLast, window: careerGigWindow)
+        var srcStart = win.start
+        var srcEnd = min(win.end, win.start + careerGigMaxLength)
+        // Keep chords intact: include chord-mates (within 40ms) of the boundary notes on either side.
+        let startTol = 0.02 + PracticeTierBuilder.chordWindow
+        let endTol = 0.001 + PracticeTierBuilder.chordWindow
+        var selected = all.filter { n in
+            let inCore = n.startTime >= srcStart - 0.02 && n.startTime < srcEnd - 0.001
+            let startMate = n.startTime >= srcStart - startTol && n.startTime < srcStart - 0.02
+                && all.contains { $0.startTime >= srcStart - 0.02 && $0.startTime < srcEnd - 0.001 && abs($0.startTime - n.startTime) <= PracticeTierBuilder.chordWindow }
+            let endMate = n.startTime >= srcEnd - 0.001 && n.startTime < srcEnd + endTol
+                && all.contains { $0.startTime >= srcStart - 0.02 && $0.startTime < srcEnd - 0.001 && abs($0.startTime - n.startTime) <= PracticeTierBuilder.chordWindow }
+            return inCore || startMate || endMate
+        }
+        if selected.isEmpty {
+            selected = all
+            srcStart = songFirst
+            srcEnd = songLast
+        }
+        let startsAtBeginning = srcStart <= songFirst + 0.05
+        let reachesEnd = srcEnd >= songLast - 0.05
+        if startsAtBeginning && reachesEnd {
+            return CareerGigExcerpt(notes: all, sourceStart: songFirst, sourceEnd: songLast, playbackEnd: song.duration, playbackStart: 0, isWholeSong: true)
+        }
+
+        let playbackStart = startsAtBeginning ? 0 : max(0, srcStart - careerGigLeadIn)
+        let lastEnd = selected.map(\.endTime).max() ?? srcEnd
+        var playbackEnd = max(lastEnd, srcEnd) + 1.2
+        if reachesEnd { playbackEnd = max(playbackEnd, song.duration) }
+
+        return CareerGigExcerpt(
+            notes: selected,
+            sourceStart: srcStart,
+            sourceEnd: srcEnd,
+            playbackEnd: playbackEnd,
+            playbackStart: playbackStart,
+            isWholeSong: false
+        )
+    }
+}

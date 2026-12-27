@@ -66,6 +66,17 @@ final class BLEMIDIManager: NSObject, ObservableObject {
     var onNoteOn: ((Int, Int) -> Void)?
     var onNoteOff: ((Int) -> Void)?
 
+    // MARK: Tone (voice) control hooks — used by PianoToneManager
+    /// Called with a complete The ONE SysEx body (bytes after F0, excluding F7), reassembled across BLE packets.
+    var onToneSysEx: (([UInt8]) -> Void)?
+    /// Called after the session-start (hello) SysEx has been queued on a new connection.
+    var onToneSessionReady: (() -> Void)?
+    /// Called when the piano disconnects.
+    var onToneDisconnected: (() -> Void)?
+    private var toneSessionStarted = false
+    /// Reassembly buffer for an incoming SysEx that spans several BLE MIDI notifications.
+    private var incomingSysEx: [UInt8]? = nil
+
     private var centralManager: CBCentralManager?
     private var connectedPeripheral: CBPeripheral?
     private var midiCharacteristic: CBCharacteristic?
@@ -166,6 +177,7 @@ final class BLEMIDIManager: NSObject, ObservableObject {
                 self.connectedPeripheral = nil
                 self.midiCharacteristic = nil
             }
+            self.endToneSession()
             self.pendingBLEPackets.removeAll()
             self.deferredLEDNotes = nil
         }
@@ -214,6 +226,39 @@ final class BLEMIDIManager: NSObject, ObservableObject {
         var msgs: [[UInt8]] = pitches.map { [0x80, UInt8(max(0, min(127, $0))), 0x00] }
         msgs.append([0xB0, 0x7B, 0x00]) // CC 123: All Notes Off on Channel 1
         sendRawMIDI(messages: msgs)
+    }
+
+    /// Sends one The ONE SysEx command. `body` is everything between the
+    /// `F0 00 20 2B 69` header and `F7`. Framed exactly as open-one-piano does:
+    /// `80 80 F0 00 20 2B 69 <body...> F7`.
+    func sendToneSysEx(body: [UInt8]) {
+        sendRawMIDI(messages: [[0xF0, 0x00, 0x20, 0x2B, 0x69] + body + [0xF7]])
+    }
+
+    /// Single-packet All-LEDs-Off: SysEx `16 02 00`.
+    static let theOneAllLightsOffSysEx: [UInt8] = [0xF0, 0x00, 0x20, 0x2B, 0x69, 0x16, 0x02, 0x00, 0xF7]
+
+    /// Starts the tone-control session right after subscribing to the BLE MIDI characteristic:
+    /// hello `00 00 55` (the keyboard ignores tone commands until it has seen this), then `1D 01`
+    /// to read back the active tone settings.
+    private func beginToneSession() {
+        guard !toneSessionStarted else { return }
+        toneSessionStarted = true
+        incomingSysEx = nil
+        // Give the notification subscription a moment to be active so the keyboard's replies aren't missed.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, self.toneSessionStarted, self.midiCharacteristic != nil else { return }
+            self.sendToneSysEx(body: [0x00, 0x00, 0x55])
+            self.sendToneSysEx(body: [0x1D, 0x01])
+            self.onToneSessionReady?()
+        }
+    }
+
+    private func endToneSession() {
+        let wasStarted = toneSessionStarted
+        toneSessionStarted = false
+        incomingSysEx = nil
+        if wasStarted { onToneDisconnected?() }
     }
 
     func sendRawMIDI(messages: [[UInt8]], isLED: Bool = false) {
@@ -408,6 +453,9 @@ final class BLEMIDIManager: NSObject, ObservableObject {
         litGuideNotes.removeAll()
         guard !activeLitMessages.isEmpty else { return }
         var outgoing: [[UInt8]] = []
+        if keyLightProtocol == .theOne {
+            outgoing.append(Self.theOneAllLightsOffSysEx)
+        }
         for (_, prev) in activeLitMessages {
             outgoing.append(buildLightOffMessage(status: prev.status, data1: prev.data1))
         }
@@ -431,6 +479,10 @@ final class BLEMIDIManager: NSObject, ObservableObject {
         }
 
         var outgoing: [[UInt8]] = []
+        if keyLightProtocol == .theOne {
+            // Instant all-off before the per-key sweep.
+            outgoing.append(Self.theOneAllLightsOffSysEx)
+        }
         var seen = Set<String>()
         func appendOff(_ msg: [UInt8]) {
             let key = msg.map { String($0) }.joined(separator: ",")
@@ -543,6 +595,15 @@ final class BLEMIDIManager: NSObject, ObservableObject {
 
     func parseBLEMIDIPacket(_ data: Data) {
         let bytes = [UInt8](data)
+        guard bytes.count >= 2 else { return }
+        // Continuation of a SysEx begun in an earlier notification (no F0 at the start).
+        if incomingSysEx != nil {
+            let next = collectSysExBytes(bytes, from: 1)
+            // If the SysEx ended mid-packet and more messages follow, parse the rest normally.
+            guard incomingSysEx == nil, next < bytes.count else { return }
+            parseBLEMIDIPacket(Data([bytes[0]] + Array(bytes[next...])))
+            return
+        }
         guard bytes.count >= 3 else { return }
         // Byte 0 is BLE MIDI header (0x80 | high 6 bits of timestamp)
         var i = 1
@@ -566,10 +627,10 @@ final class BLEMIDIManager: NSObject, ObservableObject {
                     continue
                 }
                 if status == 0xF0 {
-                    // SysEx: skip until 0xF7
+                    // SysEx: collect until 0xF7 (possibly in a later notification)
                     i += 1
-                    while i < bytes.count && bytes[i] != 0xF7 { i += 1 }
-                    i += 1
+                    incomingSysEx = []
+                    i = collectSysExBytes(bytes, from: i)
                     continue
                 }
                 runningStatus = status
@@ -593,6 +654,52 @@ final class BLEMIDIManager: NSObject, ObservableObject {
         }
     }
 
+    /// Appends SysEx payload bytes starting at `start`. Returns the index to resume normal parsing at.
+    /// Data bytes (< 0x80) are payload; 0xF7 ends the message; a timestamp byte may precede 0xF7.
+    private func collectSysExBytes(_ bytes: [UInt8], from start: Int) -> Int {
+        var i = start
+        while i < bytes.count {
+            let b = bytes[i]
+            if b < 0x80 {
+                incomingSysEx?.append(b)
+                i += 1
+            } else if b == 0xF7 {
+                finishSysEx()
+                return i + 1
+            } else if b >= 0xF8 {
+                i += 1 // real-time inside SysEx
+            } else {
+                // Timestamp byte
+                if i + 1 < bytes.count && bytes[i + 1] == 0xF7 {
+                    finishSysEx()
+                    return i + 2
+                }
+                if i + 1 >= bytes.count {
+                    return i + 1 // trailing timestamp; F7 arrives in the next packet
+                }
+                // Timestamp followed by a new status cancels the SysEx.
+                if bytes[i + 1] != 0xF7 && (bytes[i + 1] & 0x80) != 0 && bytes[i + 1] < 0xF8 {
+                    incomingSysEx = nil
+                    return i
+                }
+                i += 1
+            }
+        }
+        return i // still open: continued in the next notification
+    }
+
+    private func consumeSysExContinuation(_ bytes: [UInt8]) {
+        _ = collectSysExBytes(bytes, from: 1)
+    }
+
+    private func finishSysEx() {
+        let body = incomingSysEx ?? []
+        incomingSysEx = nil
+        if body.count >= 4, Array(body.prefix(4)) == [0x00, 0x20, 0x2B, 0x69] {
+            onToneSysEx?(body)
+        }
+    }
+
     private func handleMIDIEvent(command: UInt8, data1: UInt8, data2: UInt8) {
         let note = Int(data1)
         let vel = Int(data2)
@@ -608,7 +715,7 @@ final class BLEMIDIManager: NSObject, ObservableObject {
     // MARK: - Secondary CoreMIDI Support (USB / Audio MIDI Setup)
 
     private func setupCoreMIDI() {
-        MIDIClientCreateWithBlock("PianoHero.CoreMIDI" as CFString, &midiClient) { [weak self] _ in
+        MIDIClientCreateWithBlock("PianoHero.CoreMIDI" as CFString, &midiClient) { @Sendable [weak self] _ in
             Task { @MainActor in
                 self?.refreshCoreMIDISources()
             }
@@ -618,7 +725,7 @@ final class BLEMIDIManager: NSObject, ObservableObject {
             "PianoHero.Input" as CFString,
             ._1_0,
             &midiInputPort
-        ) { [weak self] eventList, _ in
+        ) { @Sendable [weak self] eventList, _ in
             let packets = eventList.pointee
             var packet = packets.packet
             for _ in 0..<packets.numPackets {
@@ -741,6 +848,7 @@ extension BLEMIDIManager: CBCentralManagerDelegate, CBPeripheralDelegate {
             self.midiCharacteristic = nil
             self.activeLitMessages.removeAll()
             self.litGuideNotes.removeAll()
+            self.endToneSession()
             self.statusMessage = "Disconnected — scanning to reconnect..."
             self.startScanning()
         }
@@ -762,6 +870,7 @@ extension BLEMIDIManager: CBCentralManagerDelegate, CBPeripheralDelegate {
                 self.midiCharacteristic = ch
                 peripheral.setNotifyValue(true, for: ch)
                 self.isConnected = true
+                self.beginToneSession()
                 self.statusMessage = "Connected to \(peripheral.name ?? "BLE MIDI Piano")"
             }
         }
