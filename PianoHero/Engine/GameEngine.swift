@@ -140,6 +140,16 @@ final class GameEngine: ObservableObject {
 
     var bleManager: BLEMIDIManager?
     weak var bandProfile: BandProfileManager?
+    weak var profileStore: PlayerProfileStore?
+
+    // Multi-Profile & Versus Mode state
+    @Published var activeVersusPlayer: PlayerProfile? = nil
+    @Published var isVersusShortExcerpt: Bool = false
+    @Published var lastRecordOutcome: SongRecordOutcome? = nil
+
+    func reloadForActiveProfile() {
+        highScores = profileStore?.activeHighScores ?? HighScoreStore.loadAll()
+    }
     private var lastFrameTimestamp: Double?
     private var playedGuideNoteIds: Set<UUID> = []
     var waitingGroupIds: Set<UUID> = []
@@ -201,9 +211,12 @@ final class GameEngine: ObservableObject {
     /// True while a Career Mode gig is being played in Play Mode (the gig is a ~60s excerpt).
     var isCareerGig: Bool { activeCareerVenue != nil && mode == .play }
 
-    /// The Career Mode gig excerpt for the current song (nil outside Career Mode Play).
+    /// True when Play Mode uses a ~60s main-section excerpt (Career Gig or Versus 60s Showdown).
+    var isShortExcerptMode: Bool { mode == .play && (activeCareerVenue != nil || isVersusShortExcerpt) }
+
+    /// The ~60s main-section excerpt for Career Mode gigs or Versus 60s Showdown.
     var careerGigExcerpt: CareerGigExcerpt? {
-        guard isCareerGig, let song else { return nil }
+        guard isShortExcerptMode, let song else { return nil }
         let key = "\(song.id)|\(song.notes.count)|\(furEliseInAMajor)"
         if let cached = cachedCareerGig, key == cachedCareerGigKey { return cached }
         let g = PracticeTierBuilder.careerGigExcerpt(for: song)
@@ -570,10 +583,13 @@ final class GameEngine: ObservableObject {
 
     // MARK: - Song Lifecycle
 
-    func startSong(_ selectedSong: Song, mode: GameMode, careerVenue: CareerVenue? = nil) {
+    func startSong(_ selectedSong: Song, mode: GameMode, careerVenue: CareerVenue? = nil, versusPlayer: PlayerProfile? = nil, useShortExcerpt: Bool = false) {
         demoHeld = false
         activeCareerVenue = careerVenue
+        activeVersusPlayer = versusPlayer
+        isVersusShortExcerpt = (versusPlayer != nil && useShortExcerpt)
         lastCareerOutcome = nil
+        lastRecordOutcome = nil
         recordLastPlayed(selectedSong.id)
         let baseResolved = BuiltInSongs.resolveSong(selectedSong, furEliseInAMajor: furEliseInAMajor)
         let resolvedSong: Song
@@ -904,8 +920,8 @@ final class GameEngine: ObservableObject {
 
     func restart() {
         guard let song else { return }
-        // Keep the Career context so replaying a gig stays a 60s Career gig.
-        startSong(song, mode: mode, careerVenue: activeCareerVenue)
+        // Keep the Career or Versus context so replaying stays in the same mode & length.
+        startSong(song, mode: mode, careerVenue: activeCareerVenue, versusPlayer: activeVersusPlayer, useShortExcerpt: isVersusShortExcerpt)
         if mode == .practice { lightFirstPracticeTargets() }
     }
 
@@ -931,6 +947,9 @@ final class GameEngine: ObservableObject {
         isPaused = false
         isFinished = false
         demoHeld = false
+        activeVersusPlayer = nil
+        isVersusShortExcerpt = false
+        lastRecordOutcome = nil
         silenceListenPlayback()
         bleManager?.resetAllKeyLights()
         PianoAudioEngine.shared.stopAll()
@@ -1622,8 +1641,14 @@ final class GameEngine: ObservableObject {
                     bestGrade: grade,
                     maxStreak: maxStreak
                 )
-                HighScoreStore.save(songId: song.id, score: record)
-                highScores = HighScoreStore.loadAll()
+                if let store = profileStore {
+                    let targetProfileId = activeVersusPlayer?.id ?? store.activeProfileId
+                    lastRecordOutcome = store.recordScore(profileId: targetProfileId, songId: song.id, score: record)
+                    highScores = store.activeHighScores
+                } else {
+                    HighScoreStore.save(songId: song.id, score: record)
+                    highScores = HighScoreStore.loadAll()
+                }
             }
             // Career gig progress is earned in Play Mode only (Career Practice / Listen never clears a gig).
             if activeCareerVenue != nil && mode == .play {

@@ -65,6 +65,11 @@ PianoHero turns any Bluetooth MIDI piano—especially light-up keyboards like **
   - Two top-down illustrated hands (**Amber** Left `5–4–3–2–1`, **Cyan** Right `1–2–3–4–5`) docked above the keyboard light up the exact fingers to press for single notes and chords across Learning, Practice, Play, and Listen modes, while `1`–`5` finger numbers stay on **Grand Staff** sheet music.
 - **Instant `HIGHWAY | SHEET` Player Toggle**
   - Switch mid-song between the 3D Arcade highway and a live scrolling **Grand Staff** (Treble + Bass clefs, ledger lines, accidentals, stems, and fingerings) synced 1:1 with the keyboard and LEDs.
+- **Multiple Player Profiles & Shared Song Leaderboards**
+  - Create and switch between multiple player profiles (custom name, avatar emoji, and accent color), each with isolated **Career Mode** progress, **Learning Mode** completion, **Daily Practice Streak**, and personal bests.
+  - **Shared All-Profiles Leaderboards** crown the #1 scorer on every song across all profiles right in the song list, stage results (with "NEW #1!" dethrone callouts), and an overall **Rankings** tab.
+- **Turn-Based Versus Mode (Pass-and-Play)**
+  - Pick **2–4 players**, choose any song (or tap **Random Song!**), and battle back-to-back in **60s Showdown** or **Full Song** mode with turn handoff screens ("Pass the Bench" + Score to Beat), per-turn recaps, and a final podium comparison table.
 - **Career Tour Mode (60s Gigs) & Band Profile**
   - 6 tiered venues (*Basement Practice → Coffeehouse Acoustic → Ragtime & Parlor Lounge → Romantic Theater → Symphony Hall → Carnegie Encore*) with 30 **60-second gigs** (automatically focusing on each song's most recognizable section), Encore unlocks, Fan/Rank progression, and a **Band Profile** tracking your daily practice streak, 7-day activity chart, and recent sessions.
 - **Any-Song Transpose & Hand Isolation**

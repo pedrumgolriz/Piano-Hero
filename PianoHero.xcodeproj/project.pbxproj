@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		019CD3DDF29CD56BFFFEDD41 /* PlayerProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57E96996B183CF56EB0B25CC /* PlayerProfileStore.swift */; };
 		07AB763502ADFE38A6AE8886 /* SheetMusicPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FA2FF3F7DE27B88BB98ACAF /* SheetMusicPlayerView.swift */; };
 		0FF06FBDF10D858D9F30FEA9 /* BandProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 557B2D00D5DB87D3E5BE19C7 /* BandProfileView.swift */; };
 		10D13FBE60735E9DB6DB837E /* tones.json in Resources */ = {isa = PBXBuildFile; fileRef = 6C435BA498F04140C1224D46 /* tones.json */; };
@@ -25,12 +26,14 @@
 		63D9ABE6F3127ED417901154 /* BuiltInSongs.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF411E7A7922E377412B24FA /* BuiltInSongs.swift */; };
 		7A80137CC89B3EAFC413CDC1 /* GameEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E059D7F34E18FCA64B011A41 /* GameEngine.swift */; };
 		7EF7B3C1267507AEBB2D9F20 /* PianoAudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4526702BB5001A1C5252B5FD /* PianoAudioEngine.swift */; };
+		95E922C66573B09C4C332B34 /* VersusModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BDBCDF59F9EC19BDF349519 /* VersusModeView.swift */; };
 		9973ADC512D06BC1F3BFB001 /* BLEMIDIManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E59CF1FE81C3BD5D5FEEEE /* BLEMIDIManager.swift */; };
 		9FFA62E6286DD3B8E8388E6B /* BandProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8769171635B90A89EF6AC94 /* BandProfile.swift */; };
 		A068AA980E9D341AE2F3BD03 /* PianoKeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE7C65212475B95F76DEFD09 /* PianoKeyboardView.swift */; };
 		A4104C88B23293F59B85996E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C8B9FC3E612640F59F4F33CC /* Assets.xcassets */; };
 		AFECDD9728B20AAB1DF12BF8 /* Songs in Resources */ = {isa = PBXBuildFile; fileRef = B67E0884ACC4F8D83C9E81AC /* Songs */; };
 		B43F6B547F72A0871E6BB3D8 /* LearningCurriculum.swift in Sources */ = {isa = PBXBuildFile; fileRef = C34E40941F52F45F15570740 /* LearningCurriculum.swift */; };
+		B4AA0851951BD00D104B03C1 /* VersusMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = F29FBABA5506CE0208ACC037 /* VersusMode.swift */; };
 		B65A7C87615914BC4F43857E /* PianoToneCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50023B088AB50A454D91EFEC /* PianoToneCatalog.swift */; };
 		B6A4ECCC4EAC78EBD4D78DD3 /* HighwayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A513429C79E6D6BD762B3E59 /* HighwayView.swift */; };
 		B8E18FD41AAA1E33C0212BA1 /* SheetMusicParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41651E7F81A0EFAEBF73B854 /* SheetMusicParser.swift */; };
@@ -39,9 +42,11 @@
 		F95134B86EA39C5C82FC7F69 /* LearningModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79133759D5FB99BAC072116C /* LearningModeView.swift */; };
 		FBEC5114509D7AA7CE23BED0 /* BluetoothSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A12EFA32BB0F263E4D75A94 /* BluetoothSheetView.swift */; };
 		FD6CED45A2B23278D129FCCD /* ResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EE910EC9DBD935EC2CED1D4 /* ResultsView.swift */; };
+		FE023A210C0F5399C0000901 /* ProfileSwitcherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14A0A8EBBAD966B9CD300FF5 /* ProfileSwitcherView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		14A0A8EBBAD966B9CD300FF5 /* ProfileSwitcherView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSwitcherView.swift; sourceTree = "<group>"; };
 		15531C19131A70740C9DD269 /* HandGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandGuideView.swift; sourceTree = "<group>"; };
 		343056424661C552B3C3BD9B /* PianoHeroApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoHeroApp.swift; sourceTree = "<group>"; };
 		3A12EFA32BB0F263E4D75A94 /* BluetoothSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothSheetView.swift; sourceTree = "<group>"; };
@@ -53,12 +58,14 @@
 		524121A0F32477E9AD02ECFB /* SongLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongLibraryView.swift; sourceTree = "<group>"; };
 		52C6DBB58C0838BCD4F956D8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		557B2D00D5DB87D3E5BE19C7 /* BandProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BandProfileView.swift; sourceTree = "<group>"; };
+		57E96996B183CF56EB0B25CC /* PlayerProfileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerProfileStore.swift; sourceTree = "<group>"; };
 		5C41B76AC08606F639E28450 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		6C3EADAE55647DA5A71BB4AF /* CreditsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreditsView.swift; sourceTree = "<group>"; };
 		6C435BA498F04140C1224D46 /* tones.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = tones.json; sourceTree = "<group>"; };
 		6EE910EC9DBD935EC2CED1D4 /* ResultsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultsView.swift; sourceTree = "<group>"; };
 		7770B0ED8E4DFE88DB5EAA19 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		79133759D5FB99BAC072116C /* LearningModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningModeView.swift; sourceTree = "<group>"; };
+		7BDBCDF59F9EC19BDF349519 /* VersusModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VersusModeView.swift; sourceTree = "<group>"; };
 		8C690691E15DA8892031A51D /* HUDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUDView.swift; sourceTree = "<group>"; };
 		9452CF35510105912DF67CB5 /* LessonPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LessonPlayerView.swift; sourceTree = "<group>"; };
 		A513429C79E6D6BD762B3E59 /* HighwayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighwayView.swift; sourceTree = "<group>"; };
@@ -76,6 +83,7 @@
 		E5E59CF1FE81C3BD5D5FEEEE /* BLEMIDIManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BLEMIDIManager.swift; sourceTree = "<group>"; };
 		E83E31826E982C5FE4868FB9 /* PianoToneManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PianoToneManager.swift; sourceTree = "<group>"; };
 		EC614AFE5926AA2A796FF5CD /* PianoHero.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PianoHero.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F29FBABA5506CE0208ACC037 /* VersusMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VersusMode.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -122,6 +130,8 @@
 				D8769171635B90A89EF6AC94 /* BandProfile.swift */,
 				B6FF46422A794F0F30CAC1A8 /* CareerMode.swift */,
 				5C41B76AC08606F639E28450 /* Models.swift */,
+				57E96996B183CF56EB0B25CC /* PlayerProfileStore.swift */,
+				F29FBABA5506CE0208ACC037 /* VersusMode.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -173,9 +183,11 @@
 				79133759D5FB99BAC072116C /* LearningModeView.swift */,
 				9452CF35510105912DF67CB5 /* LessonPlayerView.swift */,
 				DE7C65212475B95F76DEFD09 /* PianoKeyboardView.swift */,
+				14A0A8EBBAD966B9CD300FF5 /* ProfileSwitcherView.swift */,
 				6EE910EC9DBD935EC2CED1D4 /* ResultsView.swift */,
 				4FA2FF3F7DE27B88BB98ACAF /* SheetMusicPlayerView.swift */,
 				524121A0F32477E9AD02ECFB /* SongLibraryView.swift */,
+				7BDBCDF59F9EC19BDF349519 /* VersusModeView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -296,11 +308,15 @@
 				31A0CC80E6E5421DEEEEB1EA /* PianoSoundPickerView.swift in Sources */,
 				B65A7C87615914BC4F43857E /* PianoToneCatalog.swift in Sources */,
 				62539FF386C9778B369F5316 /* PianoToneManager.swift in Sources */,
+				019CD3DDF29CD56BFFFEDD41 /* PlayerProfileStore.swift in Sources */,
 				56E4503461F8A0A60CEE2837 /* PracticeTiers.swift in Sources */,
+				FE023A210C0F5399C0000901 /* ProfileSwitcherView.swift in Sources */,
 				FD6CED45A2B23278D129FCCD /* ResultsView.swift in Sources */,
 				B8E18FD41AAA1E33C0212BA1 /* SheetMusicParser.swift in Sources */,
 				07AB763502ADFE38A6AE8886 /* SheetMusicPlayerView.swift in Sources */,
 				278276852BA9DBE0CDFD24EB /* SongLibraryView.swift in Sources */,
+				B4AA0851951BD00D104B03C1 /* VersusMode.swift in Sources */,
+				95E922C66573B09C4C332B34 /* VersusModeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

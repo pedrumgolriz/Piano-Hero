@@ -7,11 +7,16 @@ import AppKit
 struct ContentView: View {
     @StateObject private var bleManager = BLEMIDIManager()
     @StateObject private var engine = GameEngine()
+    @StateObject private var profileStore = PlayerProfileStore()
     @StateObject private var career = CareerManager()
     @StateObject private var bandProfile = BandProfileManager()
     @State private var showCareerMode = false
     @State private var showLearningMode = false
     @StateObject private var learningProgress = LearningProgressStore()
+    @State private var showProfileSwitcherSheet = false
+    @State private var showVersusSetupSheet = false
+    @State private var versusInitialSong: Song? = nil
+    @State private var versusSession: VersusSession? = nil
     @State private var lessonModel: LessonPlayerModel? = nil
     /// Set while a lesson is on screen so BLE piano notes are routed to the lesson instead of the game engine.
     @State private var lessonInputRouter = LessonInputRouter()
@@ -49,13 +54,70 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            if engine.isFinished {
+            if let vs = versusSession {
+                switch vs.phase {
+                case .handoff:
+                    VersusHandoffView(
+                        session: vs,
+                        onReadyPlay: {
+                            var updated = vs
+                            updated.phase = .playing
+                            versusSession = updated
+                            engine.startSong(
+                                vs.song,
+                                mode: .play,
+                                careerVenue: nil,
+                                versusPlayer: vs.currentPlayer,
+                                useShortExcerpt: vs.matchLength == .showdown60s
+                            )
+                        },
+                        onCancel: {
+                            versusSession = nil
+                            engine.stopToLibrary()
+                        }
+                    )
+                case .playing:
+                    stagePlayView
+                case .turnRecap:
+                    VersusTurnRecapView(
+                        session: vs,
+                        onNextPlayer: {
+                            var updated = vs
+                            updated.currentTurnIndex += 1
+                            updated.phase = .handoff
+                            versusSession = updated
+                        },
+                        onCancel: {
+                            versusSession = nil
+                            engine.stopToLibrary()
+                        }
+                    )
+                case .finalResults:
+                    VersusResultsView(
+                        session: vs,
+                        onRematch: {
+                            versusSession = vs.rematchSession()
+                        },
+                        onPickNewSong: {
+                            versusInitialSong = vs.song
+                            versusSession = nil
+                            engine.stopToLibrary()
+                            showVersusSetupSheet = true
+                        },
+                        onBackToLibrary: {
+                            versusSession = nil
+                            engine.stopToLibrary()
+                        }
+                    )
+                }
+            } else if engine.isFinished {
                 let nextCareerId = engine.activeCareerVenue != nil ? engine.song.flatMap { career.nextCareerSongId(after: $0.id) } : nil
                 let nextCareerSong = nextCareerId.flatMap { id in songs.first(where: { $0.id == id }) }
                 let nextCareerVenue = nextCareerId.flatMap { career.venue(containing: $0) }
 
                 ResultsView(
                     engine: engine,
+                    profileStore: profileStore,
                     onReplay: { engine.restart() },
                     onSwitchMode: {
                         if let s = engine.song {
@@ -139,6 +201,7 @@ struct ContentView: View {
                 SongLibraryView(
                     engine: engine,
                     bleManager: bleManager,
+                    profileStore: profileStore,
                     songs: songs,
                     onSelectSong: { song, mode in
                         engine.startSong(song, mode: mode, careerVenue: nil)
@@ -152,6 +215,11 @@ struct ContentView: View {
                     learningTotal: learningProgress.totalCount,
                     careerStars: career.totalStars,
                     onOpenProfile: { showProfileSheet = true },
+                    onOpenProfileSwitcher: { showProfileSwitcherSheet = true },
+                    onOpenVersus: { song in
+                        versusInitialSong = song
+                        showVersusSetupSheet = true
+                    },
                     dailyStreak: bandProfile.currentDailyStreak,
                     onOpenCredits: { showCreditsSheet = true }
                 )
@@ -167,6 +235,8 @@ struct ContentView: View {
             engine.bleManager = bleManager
             engine.careerManager = career
             engine.bandProfile = bandProfile
+            engine.profileStore = profileStore
+            syncActiveProfile(profileStore.activeProfileId)
             let router = lessonInputRouter
             bleManager.onNoteOn = { midi, vel in
                 engine.handleUserNoteOn(midi: midi, velocity: vel)
@@ -218,6 +288,52 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showCreditsSheet) {
             CreditsView()
+        }
+        .sheet(isPresented: $showProfileSwitcherSheet) {
+            ProfileSwitcherView(
+                profileStore: profileStore,
+                songs: songs,
+                onOpenBandStats: { showProfileSheet = true }
+            )
+        }
+        .sheet(isPresented: $showVersusSetupSheet) {
+            VersusSetupSheet(
+                profileStore: profileStore,
+                songs: songs,
+                initialSong: versusInitialSong,
+                onStartVersus: { session in
+                    showCareerMode = false
+                    showLearningMode = false
+                    versusSession = session
+                }
+            )
+        }
+        .onChange(of: profileStore.activeProfileId) { _, newId in
+            syncActiveProfile(newId)
+        }
+        .onChange(of: engine.isFinished) { _, finished in
+            guard finished, var vs = versusSession, vs.phase == .playing else { return }
+            let turnResult = VersusTurnResult(
+                player: vs.currentPlayer,
+                score: engine.score,
+                accuracy: engine.accuracy,
+                stars: engine.starRating,
+                grade: engine.grade,
+                maxStreak: engine.maxStreak,
+                perfectCount: engine.perfectCount,
+                greatCount: engine.greatCount,
+                goodCount: engine.goodCount,
+                missCount: engine.missCount,
+                recordOutcome: engine.lastRecordOutcome
+            )
+            vs.results.append(turnResult)
+            vs.phase = (vs.nextPlayer != nil) ? .turnRecap : .finalResults
+            versusSession = vs
+        }
+        .onChange(of: engine.isPlaying) { _, playing in
+            if !playing && !engine.isFinished, let vs = versusSession, vs.phase == .playing {
+                versusSession = nil
+            }
         }
         .alert("Sheet Music Import", isPresented: Binding(
             get: { importErrorMessage != nil },
@@ -334,6 +450,13 @@ struct ContentView: View {
             )
             .shadow(color: .cyan.opacity(0.55), radius: 24)
         }
+    }
+
+    private func syncActiveProfile(_ profileId: UUID) {
+        career.switchProfile(to: profileId)
+        bandProfile.switchProfile(to: profileId)
+        learningProgress.switchProfile(to: profileId)
+        engine.reloadForActiveProfile()
     }
 
     // MARK: - Sheet Music Import & Drop Handling

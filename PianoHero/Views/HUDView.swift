@@ -317,6 +317,30 @@ struct HUDView: View {
                             .background(Color(red: 1.0, green: 0.82, blue: 0.22), in: Capsule())
                             .help("Career gig: 60 seconds of the song's most recognizable part")
                     }
+                    if let vsPlayer = engine.activeVersusPlayer {
+                        HStack(spacing: 4) {
+                            Text("VS")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .tracking(0.8)
+                            Text("\(vsPlayer.avatarEmoji) \(vsPlayer.name)")
+                                .font(.system(size: 10, weight: .black, design: .rounded))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(.black)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(vsPlayer.accentColor, in: Capsule())
+                        if engine.isVersusShortExcerpt {
+                            Text("60s")
+                                .font(.system(size: 9, weight: .black, design: .rounded))
+                                .foregroundStyle(.black)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.cyan, in: Capsule())
+                        }
+                    }
                 }
                 progressScrubberBar
             }

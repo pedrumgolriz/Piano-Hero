@@ -423,10 +423,30 @@ final class LearningProgressStore: ObservableObject {
     static let completedKey = "PianoHero.Learning.CompletedLessons"
 
     @Published private(set) var completedLessonIds: Set<String>
+    private var profileId: UUID?
 
-    init() {
-        let saved = UserDefaults.standard.stringArray(forKey: Self.completedKey) ?? []
+    private var activeStorageKey: String {
+        profileId.map { PlayerProfileStore.learningStorageKey(for: $0) } ?? Self.completedKey
+    }
+
+    init(profileId: UUID? = nil) {
+        self.profileId = profileId
+        let key = profileId.map { PlayerProfileStore.learningStorageKey(for: $0) } ?? Self.completedKey
+        let saved = UserDefaults.standard.stringArray(forKey: key) ?? []
         completedLessonIds = Set(saved)
+    }
+
+    func switchProfile(to id: UUID) {
+        profileId = id
+        let key = PlayerProfileStore.learningStorageKey(for: id)
+        let saved = UserDefaults.standard.stringArray(forKey: key) ?? []
+        completedLessonIds = Set(saved)
+    }
+
+    static func completedCount(for profileId: UUID) -> Int {
+        let key = PlayerProfileStore.learningStorageKey(for: profileId)
+        let saved = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        return LearningCurriculum.allLessons.filter { saved.contains($0.id) }.count
     }
 
     func isCompleted(_ lessonId: String) -> Bool {
@@ -436,7 +456,7 @@ final class LearningProgressStore: ObservableObject {
     func markCompleted(_ lessonId: String) {
         guard !completedLessonIds.contains(lessonId) else { return }
         completedLessonIds.insert(lessonId)
-        UserDefaults.standard.set(Array(completedLessonIds).sorted(), forKey: Self.completedKey)
+        UserDefaults.standard.set(Array(completedLessonIds).sorted(), forKey: activeStorageKey)
     }
 
     /// Lessons unlock in order: the first lesson is always open, each next one opens when the previous is completed.
@@ -466,6 +486,6 @@ final class LearningProgressStore: ObservableObject {
 
     func resetProgress() {
         completedLessonIds.removeAll()
-        UserDefaults.standard.removeObject(forKey: Self.completedKey)
+        UserDefaults.standard.removeObject(forKey: activeStorageKey)
     }
 }

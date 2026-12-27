@@ -193,13 +193,42 @@ final class CareerManager: ObservableObject {
     static let maxTotalStars: Int = venues.reduce(0) { $0 + $1.maxStars } // 150
 
     @Published private(set) var progress: CareerProgressData
+    private var profileId: UUID?
 
-    init() {
-        if let data = UserDefaults.standard.data(forKey: Self.storageKey),
+    private var activeStorageKey: String {
+        profileId.map { PlayerProfileStore.careerStorageKey(for: $0) } ?? Self.storageKey
+    }
+
+    init(profileId: UUID? = nil) {
+        self.profileId = profileId
+        let key = profileId.map { PlayerProfileStore.careerStorageKey(for: $0) } ?? Self.storageKey
+        if let data = UserDefaults.standard.data(forKey: key),
            let decoded = try? JSONDecoder().decode(CareerProgressData.self, from: data) {
             self.progress = decoded
         } else {
             self.progress = CareerProgressData()
+        }
+    }
+
+    func switchProfile(to id: UUID) {
+        profileId = id
+        let key = PlayerProfileStore.careerStorageKey(for: id)
+        if let data = UserDefaults.standard.data(forKey: key),
+           let decoded = try? JSONDecoder().decode(CareerProgressData.self, from: data) {
+            self.progress = decoded
+        } else {
+            self.progress = CareerProgressData()
+        }
+    }
+
+    static func totalStars(for profileId: UUID) -> Int {
+        let key = PlayerProfileStore.careerStorageKey(for: profileId)
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let decoded = try? JSONDecoder().decode(CareerProgressData.self, from: data) else {
+            return 0
+        }
+        return venues.reduce(0) { sum, v in
+            sum + v.songs.reduce(0) { $0 + (decoded.records[$1.songId]?.bestStars ?? 0) }
         }
     }
 
@@ -346,7 +375,7 @@ final class CareerManager: ObservableObject {
 
     private func save() {
         if let encoded = try? JSONEncoder().encode(progress) {
-            UserDefaults.standard.set(encoded, forKey: Self.storageKey)
+            UserDefaults.standard.set(encoded, forKey: activeStorageKey)
         }
     }
 }

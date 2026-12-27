@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ResultsView: View {
     @ObservedObject var engine: GameEngine
+    @ObservedObject var profileStore: PlayerProfileStore
     let onReplay: () -> Void
     let onSwitchMode: () -> Void
     let onLibrary: () -> Void
@@ -286,10 +287,45 @@ struct ResultsView: View {
             )
             .ignoresSafeArea()
 
-            VStack(spacing: 24) {
+            ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 22) {
                 // Career Mode Outcome Banner (GIG CLEARED / ENCORE UNLOCKED / NEW VENUE UNLOCKED)
                 if let outcome = engine.lastCareerOutcome {
                     careerOutcomeBanner(outcome)
+                }
+
+                // Shared Leaderboard Record Callout
+                if engine.mode == .play, let recOutcome = engine.lastRecordOutcome {
+                    if recOutcome.dethronedOtherPlayer,
+                       let prevName = recOutcome.previousLeaderName,
+                       let prevScore = recOutcome.previousLeaderScore {
+                        HStack(spacing: 10) {
+                            Text("👑")
+                                .font(.system(size: 20))
+                            Text("NEW #1! Beat \(prevName)'s \(prevScore.formatted())!")
+                                .font(.system(size: 14, weight: .black, design: .rounded))
+                                .foregroundStyle(.black)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 9)
+                        .background(
+                            LinearGradient(colors: [Color(red: 1.0, green: 0.86, blue: 0.24), Color.orange], startPoint: .leading, endPoint: .trailing),
+                            in: Capsule()
+                        )
+                        .shadow(color: Color.orange.opacity(0.65), radius: 12)
+                    } else if recOutcome.isNewPersonalBest {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 12, weight: .black))
+                            Text(recOutcome.isNewOverallLeader ? "NEW #1 PERSONAL BEST!" : "NEW PERSONAL BEST!")
+                                .font(.system(size: 12, weight: .black, design: .rounded))
+                                .tracking(1.0)
+                        }
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(Color.cyan, in: Capsule())
+                    }
                 }
 
                 // Header
@@ -382,6 +418,14 @@ struct ResultsView: View {
                 .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 22))
                 .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color.white.opacity(0.16), lineWidth: 1.2))
 
+                // Shared Song Leaderboard across all profiles
+                if engine.mode == .play, let songId = engine.song?.id {
+                    let board = profileStore.leaderboard(for: songId)
+                    if !board.isEmpty {
+                        songLeaderboardCard(board)
+                    }
+                }
+
                 // Action Buttons
                 HStack(spacing: 14) {
                     if let onNextCareerSong {
@@ -450,7 +494,89 @@ struct ResultsView: View {
                 }
             }
             .padding(32)
+            .frame(maxWidth: .infinity)
+            }
         }
+    }
+
+    private func songLeaderboardCard(_ board: [LeaderboardEntry]) -> some View {
+        let gold = Color(red: 1.0, green: 0.82, blue: 0.22)
+        let activeId = profileStore.activeProfileId
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                HStack(spacing: 6) {
+                    Text("👑")
+                        .font(.system(size: 14))
+                    Text("SONG LEADERBOARD")
+                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .tracking(1.6)
+                        .foregroundStyle(gold)
+                }
+                Spacer()
+                Text("\(board.count) player\(board.count == 1 ? "" : "s")")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+
+            VStack(spacing: 6) {
+                ForEach(Array(board.prefix(5).enumerated()), id: \.element.id) { idx, entry in
+                    let isActive = entry.profile.id == activeId
+                    HStack(spacing: 10) {
+                        Text(idx == 0 ? "👑" : "#\(idx + 1)")
+                            .font(.system(size: 13, weight: .black, design: .monospaced))
+                            .foregroundStyle(idx == 0 ? gold : .white.opacity(0.55))
+                            .frame(width: 28, alignment: .leading)
+
+                        Text(entry.profile.avatarEmoji)
+                            .font(.system(size: 16))
+
+                        Text(entry.profile.name)
+                            .font(.system(size: 13, weight: .black, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+
+                        if isActive {
+                            Text("YOU")
+                                .font(.system(size: 8, weight: .black, design: .rounded))
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(entry.profile.accentColor, in: Capsule())
+                        }
+
+                        Spacer()
+
+                        Text(String(format: "%.0f%%", entry.record.bestAccuracy))
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.cyan.opacity(0.9))
+
+                        Text("\(entry.record.bestStars)★")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(gold)
+
+                        Text(entry.record.bestScore.formatted())
+                            .font(.system(size: 14, weight: .black, design: .monospaced))
+                            .foregroundStyle(idx == 0 ? gold : .white)
+                            .frame(width: 82, alignment: .trailing)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(isActive ? entry.profile.accentColor.opacity(0.16) : Color.white.opacity(0.04))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(isActive ? entry.profile.accentColor.opacity(0.65) : Color.white.opacity(0.08), lineWidth: 1)
+                    )
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: 590)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(gold.opacity(0.28), lineWidth: 1.2))
     }
 
     private func careerOutcomeBanner(_ outcome: CareerCompletionOutcome) -> some View {

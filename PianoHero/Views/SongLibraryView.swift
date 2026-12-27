@@ -5,6 +5,7 @@ import SwiftUI
 struct SongLibraryView: View {
     @ObservedObject var engine: GameEngine
     @ObservedObject var bleManager: BLEMIDIManager
+    @ObservedObject var profileStore: PlayerProfileStore
     let songs: [Song]
     let onSelectSong: (Song, GameMode) -> Void
     let onImportFile: () -> Void
@@ -16,6 +17,8 @@ struct SongLibraryView: View {
     var learningTotal: Int = 12
     var careerStars: Int = 0
     var onOpenProfile: () -> Void = {}
+    var onOpenProfileSwitcher: () -> Void = {}
+    var onOpenVersus: (Song?) -> Void = { _ in }
     var dailyStreak: Int = 0
     var onOpenCredits: () -> Void = {}
 
@@ -269,6 +272,57 @@ struct SongLibraryView: View {
 
     // MARK: Header
 
+    private func profileSwitcherPill(compact: Bool) -> some View {
+        let p = profileStore.activeProfile
+        return Button(action: onOpenProfileSwitcher) {
+            HStack(spacing: 6) {
+                Text(p.avatarEmoji)
+                    .font(.system(size: compact ? 12 : 14))
+                Text(p.name)
+                    .font(.system(size: compact ? 10 : 11, weight: .black, design: .rounded))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .black))
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, compact ? 9 : 12)
+            .padding(.vertical, compact ? 6 : 8)
+            .background(p.accentColor.opacity(0.22), in: Capsule())
+            .overlay(Capsule().strokeBorder(p.accentColor.opacity(0.85), lineWidth: 1.2))
+        }
+        .buttonStyle(.plain)
+        .help("Switch Player Profile & View All-Profiles Leaderboard")
+    }
+
+    private func versusModePill(compact: Bool, narrow: Bool) -> some View {
+        Button(action: { onOpenVersus(selectedSong) }) {
+            HStack(spacing: 6) {
+                Image(systemName: "bolt.shield.fill")
+                    .font(.system(size: compact ? 11 : 13, weight: .black))
+                Text("VERSUS")
+                    .font(.system(size: compact ? 10 : 12, weight: .black, design: .rounded))
+                    .tracking(0.8)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, compact ? 10 : 13)
+            .padding(.vertical, compact ? 6 : 9)
+            .background(
+                LinearGradient(
+                    colors: [Color(red: 0.96, green: 0.24, blue: 0.68), Color(red: 0.56, green: 0.22, blue: 1.0)],
+                    startPoint: .top, endPoint: .bottom
+                ),
+                in: Capsule()
+            )
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.55), lineWidth: 1))
+            .shadow(color: Color(red: 0.96, green: 0.24, blue: 0.68).opacity(0.55), radius: 9)
+        }
+        .buttonStyle(.plain)
+        .help("Turn-based pass-and-play Versus battle for 2–4 players")
+    }
+
     private func headerBanner(compact: Bool, narrow: Bool) -> some View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: compact ? 0 : 2) {
@@ -324,30 +378,27 @@ struct SongLibraryView: View {
 
             Spacer(minLength: 8)
 
+            profileSwitcherPill(compact: compact)
+
             Button(action: onOpenProfile) {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Image(systemName: "flame.fill")
                         .font(.system(size: compact ? 11 : 12, weight: .black))
                         .foregroundStyle(Color(red: 1.0, green: 0.52, blue: 0.14))
-                    Text("PROFILE")
-                        .font(.system(size: compact ? 10 : 11, weight: .black, design: .rounded))
-                        .tracking(0.6)
-                        .fixedSize(horizontal: true, vertical: false)
                     Text("\(dailyStreak)d")
                         .font(.system(size: 10, weight: .black, design: .monospaced))
                         .foregroundStyle(Color(red: 1.0, green: 0.80, blue: 0.18))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Color.black.opacity(0.35), in: Capsule())
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, compact ? 9 : 12)
+                .padding(.horizontal, compact ? 8 : 10)
                 .padding(.vertical, compact ? 6 : 8)
                 .background(Color.white.opacity(0.11), in: Capsule())
                 .overlay(Capsule().strokeBorder(Color(red: 1.0, green: 0.52, blue: 0.14).opacity(0.55), lineWidth: 1))
             }
             .buttonStyle(.plain)
-            .help("Open Band Profile & Daily Practice Streak")
+            .help("Daily Practice Streak & Band Stats")
+
+            versusModePill(compact: compact, narrow: narrow)
 
             Button(action: onOpenLearning) {
                 HStack(spacing: 7) {
@@ -524,30 +575,27 @@ struct SongLibraryView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .center, spacing: 10) {
+            profileSwitcherPill(compact: compact)
+
             Button(action: onOpenProfile) {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     Image(systemName: "flame.fill")
                         .font(.system(size: compact ? 11 : 12, weight: .black))
                         .foregroundStyle(Color(red: 1.0, green: 0.52, blue: 0.14))
-                    Text("PROFILE")
-                        .font(.system(size: compact ? 10 : 11, weight: .black, design: .rounded))
-                        .tracking(0.6)
-                        .fixedSize(horizontal: true, vertical: false)
                     Text("\(dailyStreak)d")
                         .font(.system(size: 10, weight: .black, design: .monospaced))
                         .foregroundStyle(Color(red: 1.0, green: 0.80, blue: 0.18))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Color.black.opacity(0.35), in: Capsule())
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, compact ? 9 : 12)
+                .padding(.horizontal, compact ? 8 : 10)
                 .padding(.vertical, compact ? 6 : 8)
                 .background(Color.white.opacity(0.11), in: Capsule())
                 .overlay(Capsule().strokeBorder(Color(red: 1.0, green: 0.52, blue: 0.14).opacity(0.55), lineWidth: 1))
             }
             .buttonStyle(.plain)
-            .help("Open Band Profile & Daily Practice Streak")
+            .help("Daily Practice Streak & Band Stats")
+
+            versusModePill(compact: compact, narrow: narrow)
 
             Button(action: onOpenLearning) {
                 HStack(spacing: 7) {
@@ -1173,6 +1221,36 @@ struct SongLibraryView: View {
                 }
             }
 
+            if let leader = profileStore.leader(for: song.id) {
+                let boardCount = profileStore.leaderboard(for: song.id).count
+                let isMe = leader.profile.id == profileStore.activeProfileId
+                Button(action: onOpenProfileSwitcher) {
+                    HStack(spacing: 6) {
+                        Text("👑")
+                            .font(.system(size: compact ? 10 : 12))
+                        Text(isMe ? "YOU LEAD" : leader.profile.name.uppercased())
+                            .font(.system(size: compact ? 8 : 9, weight: .black, design: .rounded))
+                            .tracking(0.8)
+                            .foregroundStyle(isMe ? emerald : gold)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(leader.record.bestScore.formatted())
+                            .font(.system(size: compact ? 10 : 12, weight: .black, design: .monospaced))
+                            .foregroundStyle(gold)
+                        if boardCount > 1 {
+                            Text("(\(boardCount))")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, compact ? 4 : 6)
+                    .background(gold.opacity(0.11), in: RoundedRectangle(cornerRadius: 7))
+                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(gold.opacity(0.35), lineWidth: 0.8))
+                }
+                .buttonStyle(.plain)
+            }
+
             HStack(spacing: 6) {
                 Image(systemName: "clock.arrow.circlepath")
                     .font(.system(size: compact ? 9 : 11, weight: .bold))
@@ -1325,6 +1403,27 @@ struct SongLibraryView: View {
                 }
 
                 Spacer(minLength: 6)
+
+                if let leader = profileStore.leader(for: song.id) {
+                    let isMe = leader.profile.id == profileStore.activeProfileId
+                    HStack(spacing: 3) {
+                        Text("👑")
+                            .font(.system(size: 9))
+                        Text(narrow ? leader.profile.name : "\(leader.profile.name) · \(leader.record.bestScore.formatted())")
+                            .font(.system(size: 9, weight: .black, design: .monospaced))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(selected ? .black : (isMe ? emerald : gold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        selected
+                            ? Color.black.opacity(0.14)
+                            : (isMe ? emerald.opacity(0.15) : gold.opacity(0.14)),
+                        in: Capsule()
+                    )
+                    .fixedSize()
+                }
 
                 if !narrow {
                     Text(song.isImported ? "IMPORTED" : song.genre.uppercased())

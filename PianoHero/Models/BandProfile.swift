@@ -39,14 +39,58 @@ final class BandProfileManager: ObservableObject {
     private static let storageKey = "PianoHero.BandProfile"
 
     @Published private(set) var data: BandProfileData
+    private var profileId: UUID?
 
-    init() {
-        if let raw = UserDefaults.standard.data(forKey: Self.storageKey),
+    private var activeStorageKey: String {
+        profileId.map { PlayerProfileStore.bandProfileStorageKey(for: $0) } ?? Self.storageKey
+    }
+
+    init(profileId: UUID? = nil) {
+        self.profileId = profileId
+        let key = profileId.map { PlayerProfileStore.bandProfileStorageKey(for: $0) } ?? Self.storageKey
+        if let raw = UserDefaults.standard.data(forKey: key),
            let decoded = try? JSONDecoder().decode(BandProfileData.self, from: raw) {
             self.data = decoded
         } else {
             self.data = BandProfileData()
         }
+    }
+
+    func switchProfile(to id: UUID) {
+        profileId = id
+        let key = PlayerProfileStore.bandProfileStorageKey(for: id)
+        if let raw = UserDefaults.standard.data(forKey: key),
+           let decoded = try? JSONDecoder().decode(BandProfileData.self, from: raw) {
+            self.data = decoded
+        } else {
+            self.data = BandProfileData()
+        }
+    }
+
+    static func currentDailyStreak(for profileId: UUID) -> Int {
+        let key = PlayerProfileStore.bandProfileStorageKey(for: profileId)
+        guard let raw = UserDefaults.standard.data(forKey: key),
+              let decoded = try? JSONDecoder().decode(BandProfileData.self, from: raw) else {
+            return 0
+        }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        func qualifies(_ k: String) -> Bool {
+            (decoded.dailySongsCompleted[k] ?? 0) >= 1 || (decoded.dailyMinutes[k] ?? 0) >= 1.0
+        }
+        var cursor = today
+        if !qualifies(dayKey(for: today, calendar: cal)) {
+            guard let yesterday = cal.date(byAdding: .day, value: -1, to: today) else { return 0 }
+            if !qualifies(dayKey(for: yesterday, calendar: cal)) { return 0 }
+            cursor = yesterday
+        }
+        var streak = 0
+        while qualifies(dayKey(for: cursor, calendar: cal)) {
+            streak += 1
+            guard let prev = cal.date(byAdding: .day, value: -1, to: cursor) else { break }
+            cursor = prev
+        }
+        return streak
     }
 
     // MARK: - Calendar Helpers
@@ -178,7 +222,7 @@ final class BandProfileManager: ObservableObject {
 
     private func save() {
         if let encoded = try? JSONEncoder().encode(data) {
-            UserDefaults.standard.set(encoded, forKey: Self.storageKey)
+            UserDefaults.standard.set(encoded, forKey: activeStorageKey)
         }
     }
 
