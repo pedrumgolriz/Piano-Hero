@@ -39,10 +39,23 @@ PianoHero turns any Bluetooth MIDI piano—especially light-up keyboards like **
 ### Career Tour Mode (6 Venues • 30 Gigs • 150 ★)
 ![Career Mode](docs/screenshots/career-mode.png)
 
-### Stage Results & In-App Credits
-| Stage Results | Credits & Tip Jar |
-| :---: | :---: |
-| ![Stage Results](docs/screenshots/stage-results.png) | ![Credits Modal](docs/screenshots/credits.png) |
+### Stage Results
+![Stage Results](docs/screenshots/stage-results.png)
+
+### Learning Mode (5 Units • 12 Interactive Lessons)
+![Learning Mode Curriculum](docs/screenshots/learning-mode.png)
+
+### Learning Lesson with the Two-Hand Finger Guide
+![Learning Lesson with Two-Hand Finger Guide](docs/screenshots/learning-hands.png)
+
+### 256-Voice Piano Sound Picker (Auto per Song • Quick Presets • Dual Layer)
+![Piano Sound Picker](docs/screenshots/sound-picker.png)
+
+### Multiple Player Profiles & Shared Song Leaderboard Rankings
+![Player Profiles and Shared Rankings](docs/screenshots/profiles.png)
+
+### Turn-Based Versus Mode (Pass-and-Play for 2–4 Players)
+![Versus Mode Setup](docs/screenshots/versus-mode.png)
 
 ---
 
